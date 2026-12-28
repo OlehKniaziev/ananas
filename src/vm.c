@@ -66,7 +66,7 @@ static void Release(AnanasVM *vm, AnanasVM_Value value) {
         HELIOS_VERIFY(e->rc > 0);
 
         if (e->rc == 1) {
-            AnanasVM_EntityArrayPush(&vm->unreachable_entities, e);
+            AnanasGC_FreeEntity(vm->allocator, e);
         }
 
         --e->rc;
@@ -352,13 +352,6 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
             break;
         }
         }
-
-        for (UZ i = 0; i < vm->unreachable_entities.count; ++i) {
-            AnanasGC_Entity *e = AnanasVM_EntityArrayAt(&vm->unreachable_entities, i);
-            AnanasGC_FreeEntity(vm->allocator, e);
-        }
-
-        vm->unreachable_entities.count = 0;
     }
 
     return 1;
@@ -398,5 +391,4 @@ void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator) {
     EnvInitRoot(vm->env, allocator);
 
     vm->rs_pool = NULL;
-    AnanasVM_EntityArrayInit(&vm->unreachable_entities, allocator, 10);
 }

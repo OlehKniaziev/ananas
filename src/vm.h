@@ -39,8 +39,6 @@ typedef struct {
     AnanasVM_Env *env_pool;
 
     AnanasVM_RunState *rs_pool;
-
-    AnanasVM_EntityArray unreachable_entities;
 } AnanasVM;
 
 void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator);
