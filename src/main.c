@@ -32,10 +32,10 @@ static void AnanasEvalFile(HeliosAllocator allocator, HeliosStringView file_path
     AnanasEnvInit(&env, NULL, allocator);
     AnanasRootEnvPopulate(&env);
 
-    AnanasValue node;
-    while (AnanasReaderNext(&lexer, &reader_table, allocator, &node, &error_ctx)) {
+    AnanasValue value;
+    while (AnanasReaderNext(&lexer, &reader_table, allocator, &value, &error_ctx)) {
         AnanasValue result;
-        if (!AnanasEval(node, allocator, &env, &result, &error_ctx)) {
+        if (!AnanasEval(value, allocator, &env, &result, &error_ctx)) {
             fprintf(stderr, "Eval error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
             exit(1);
         }
@@ -76,8 +76,8 @@ void AnanasSON_CompileFile(AnanasArena *arena, HeliosStringView file_path) {
 
     AnanasValue value;
     while (AnanasReaderNext(&lexer, &reader_table, allocator, &value, &error_ctx)) {
-        AnanasSON_Node *node = AnanasSON_Compile(&cstate, value);
-        HELIOS_VERIFY(node != NULL);
+        AnanasSON_Value *son_value = AnanasSON_Compile(&cstate, value);
+        HELIOS_VERIFY(son_value != NULL);
     }
 
     if (!error_ctx.ok) {
@@ -87,7 +87,7 @@ void AnanasSON_CompileFile(AnanasArena *arena, HeliosStringView file_path) {
 
     HeliosString8 g = {.allocator = allocator};
 
-    AnanasSON_FormatNodeGraphInto(&cstate, &g);
+    AnanasSON_FormatValueGraphInto(&cstate, &g);
     printf(HELIOS_SV_FMT "\n", HELIOS_SV_ARG(g));
 
     exit(0);
@@ -318,8 +318,8 @@ int main(int argc, char **argv) {
         AnanasLexer lexer;
         AnanasLexerInit(&lexer, &source);
 
-        AnanasValue node;
-        if (!AnanasReaderNext(&lexer, &reader_table, arena_allocator, &node, &error_ctx)) {
+        AnanasValue value;
+        if (!AnanasReaderNext(&lexer, &reader_table, arena_allocator, &value, &error_ctx)) {
             if (!error_ctx.ok) {
                 printf("Reader error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
             }
@@ -328,7 +328,7 @@ int main(int argc, char **argv) {
         }
 
         AnanasValue result;
-        if (!AnanasEval(node, arena_allocator, &env, &result, &error_ctx)) {
+        if (!AnanasEval(value, arena_allocator, &env, &result, &error_ctx)) {
             printf("Eval error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
             continue;
         }

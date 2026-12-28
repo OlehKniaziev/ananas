@@ -9,7 +9,7 @@ static void RunStateInit(AnanasVM_RunState *rs,
                          UZ bytecode_count,
                          AnanasLIR_CompiledModule module) {
     rs->parent = parent;
-    rs->module = module;
+    rs->mod = module;
     rs->bytecode = bytecode;
     rs->bytecode_count = bytecode_count;
     rs->ip = 0;
@@ -305,11 +305,11 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
         case AnanasLIR_Op_LoadLambda: {
             AnanasLIR_OpLoadLambda *lop = (AnanasLIR_OpLoadLambda *)op;
 
-            HELIOS_VERIFY(lop->index < rs->module.lambdas_count);
+            HELIOS_VERIFY(lop->index < rs->mod.lambdas_count);
 
             LambdaEntity lam = {0};
             lam.is_native = 0;
-            lam.u.bytecode = rs->module.lambdas[lop->index];
+            lam.u.bytecode = rs->mod.lambdas[lop->index];
 
             AnanasGC_Entity *e = AnanasGC_AllocEntity(vm->allocator,
                                                       sizeof(lam),
@@ -342,7 +342,7 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
             LambdaEntity *lam = (LambdaEntity *)lam_e->data;
             if (!lam->is_native) {
                 AnanasLIR_CompiledLambda blam = lam->u.bytecode;
-                AnanasVM_RunState *new_rs = AllocRunState(vm, rs, blam.bytecode, blam.bytecode_count, rs->module);
+                AnanasVM_RunState *new_rs = AllocRunState(vm, rs, blam.bytecode, blam.bytecode_count, rs->mod);
                 rs = new_rs;
             } else {
                 NativeLambda native = lam->u.native;

@@ -15,41 +15,41 @@ B32 AnanasParseParamsFromList(HeliosAllocator arena_allocator,
     out_params->variable = 0;
 
     while (params_list != NULL) {
-        AnanasValue param_node = params_list->car;
-        if (param_node.type != AnanasValueType_Symbol) {
-            AnanasErrorContextMessage(error_ctx, param_node.token.row, param_node.token.col, "expected a symbol as a parameter name");
+        AnanasValue param_value = params_list->car;
+        if (param_value.type != AnanasValueType_Symbol) {
+            AnanasErrorContextMessage(error_ctx, param_value.token.row, param_value.token.col, "expected a symbol as a parameter name");
             return 0;
         }
 
-        HeliosStringView param = param_node.u.symbol;
+        HeliosStringView param = param_value.u.symbol;
 
         if (HeliosStringViewEqualCStr(param, ".")) {
             if (params_list->cdr == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_node.token.row,
-                                          param_node.token.col,
+                                          param_value.token.row,
+                                          param_value.token.col,
                                           "expected a param name after '.'");
                 return 0;
             }
 
             if (params_list->cdr->cdr != NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_node.token.row,
-                                          param_node.token.col,
+                                          param_value.token.row,
+                                          param_value.token.col,
                                           "expected only one parameter name after '.'");
                 return 0;
             }
 
-            param_node = params_list->cdr->car;
-            if (param_node.type != AnanasValueType_Symbol) {
+            param_value = params_list->cdr->car;
+            if (param_value.type != AnanasValueType_Symbol) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_node.token.row,
-                                          param_node.token.col,
+                                          param_value.token.row,
+                                          param_value.token.col,
                                           "expected a symbol as a parameter name");
                 return 0;
             }
 
-            param = param_node.u.symbol;
+            param = param_value.u.symbol;
             AnanasParamsArrayPush(&params_array, param);
             out_params->variable = 1;
             break;

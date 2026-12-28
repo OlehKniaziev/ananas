@@ -21,6 +21,6 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
                                     AnanasErrorContext *error_ctx,
                                     AnanasValue *result);
 
-B32 AnanasEval(AnanasValue node, HeliosAllocator allocator, AnanasEnv *env, AnanasValue *result, AnanasErrorContext *error_ctx);
+B32 AnanasEval(AnanasValue value, HeliosAllocator allocator, AnanasEnv *env, AnanasValue *result, AnanasErrorContext *error_ctx);
 
 #endif // ANANAS_EVAL_H_

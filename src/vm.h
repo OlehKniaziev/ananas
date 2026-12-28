@@ -26,7 +26,7 @@ typedef struct AnanasVM_RunState {
     U8 *bytecode;
     UZ bytecode_count;
 
-    AnanasLIR_CompiledModule module;
+    AnanasLIR_CompiledModule mod;
 } AnanasVM_RunState;
 
 typedef struct {
@@ -43,8 +43,8 @@ typedef struct {
     AnanasVM_EntityArray unreachable_entities;
 } AnanasVM;
 
-void AnanasVM_Init(AnanasVM *, HeliosAllocator);
+void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator);
 
-B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule module);
+B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule mod);
 
 #endif // ANANAS_VM_H_
