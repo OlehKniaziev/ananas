@@ -39,6 +39,10 @@ typedef struct {
     AnanasVM_Env *env_pool;
 
     AnanasVM_RunState *rs_pool;
+
+    AnanasArena scratch;
+    U8 error_buf[1024];
+    AnanasErrorContext error;
 } AnanasVM;
 
 void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator);

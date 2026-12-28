@@ -275,7 +275,10 @@ int main(int argc, char **argv) {
             AnanasVM vm = {0};
             AnanasVM_Init(&vm, allocator);
 
-            HELIOS_VERIFY(AnanasVM_ExecModule(&vm, module));
+            if (!AnanasVM_ExecModule(&vm, module)) {
+                fprintf(stderr, "VM error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(vm.error.error_buffer));
+                exit(1);
+            }
 
             exit(0);
         } else {
