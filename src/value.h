@@ -24,53 +24,35 @@ typedef struct AnanasFunction AnanasFunction;
 struct AnanasMacro;
 typedef struct AnanasMacro AnanasMacro;
 
+typedef HeliosStringView AnanasString;
+typedef HeliosStringView AnanasSymbol;
+
+typedef S64 AnanasInt;
+
+typedef B8 AnanasBool;
+
 typedef struct {
     AnanasValueType type;
     AnanasToken token;
     union {
-        HeliosStringView string;
-        S64 integer;
-        B32 boolean;
-        HeliosStringView symbol;
+        AnanasString string;
+        AnanasInt integer;
+        AnanasBool boolean;
+        AnanasSymbol symbol;
         AnanasList *list;
         AnanasFunction *function;
         AnanasMacro *macro;
     } u;
 } AnanasValue;
 
+char *AnanasTypeName(AnanasValueType type);
+
 struct AnanasList {
     AnanasValue car;
     struct AnanasList *cdr;
 };
 
-static inline AnanasList *AnanasListCopy(HeliosAllocator arena, AnanasList *list) {
-    AnanasList *out_list = NULL;
-    AnanasList *current_out_list = out_list;
-
-    while (list != NULL) {
-        AnanasList *l = HeliosAlloc(arena, sizeof(*l));
-
-        if (list->car.type == AnanasValueType_List) {
-            AnanasList *list_to_copy = list->car.u.list;
-            l->car.type = AnanasValueType_List;
-            l->car.u.list = AnanasListCopy(arena, list_to_copy);
-        } else {
-            l->car = list->car;
-        }
-
-        if (out_list == NULL) {
-            out_list = l;
-            current_out_list = l;
-        } else {
-            current_out_list->cdr = l;
-            current_out_list = l;
-        }
-
-        list = list->cdr;
-    }
-
-    return out_list;
-}
+AnanasList *AnanasListCopy(HeliosAllocator arena, AnanasList *list, B32 deep);
 
 struct AnanasEnv;
 
@@ -100,28 +82,31 @@ static inline AnanasValue AnanasArgAt(AnanasArgs args, UZ idx) {
     return args.values[idx];
 }
 
+AnanasValue AnanasListAt(AnanasList *list, UZ idx);
+
 ERMIS_DECL_ARRAY(AnanasValue, AnanasValueArray)
 
-#define ANANAS_DECLARE_NATIVE_FUNCTION(name) B32 name(AnanasArgs args, \
-    AnanasToken where, \
-    HeliosAllocator arena, \
-    AnanasErrorContext *error_ctx, \
-    AnanasValue *result)
+#define ANANAS_DECLARE_NATIVE_FUNCTION(name) B32 name(AnanasList *args, \
+                                                      UZ args_count,    \
+                                                      AnanasToken where, \
+                                                      HeliosAllocator arena, \
+                                                      AnanasErrorContext *error_ctx, \
+                                                      AnanasValue *result)
 #define ANANAS_DEFINE_NATIVE_FUNCTION ANANAS_DECLARE_NATIVE_FUNCTION
 
 #define ANANAS_DECLARE_NATIVE_MACRO ANANAS_DECLARE_NATIVE_FUNCTION
 #define ANANAS_DEFINE_NATIVE_MACRO ANANAS_DECLARE_NATIVE_MACRO
 
-#define ANANAS_NATIVE_BAIL_FMT(fmt, ...) do {                          \
-        AnanasErrorContextMessage(error_ctx,                            \
-                                  where.row,                            \
-                                  where.col,                            \
-                                  fmt,                                  \
-                                  __VA_ARGS__);                         \
-        return 0;                                                       \
+#define ANANAS_NATIVE_BAIL_FMT(fmt, ...) do {   \
+        AnanasErrorContextMessage(error_ctx,    \
+                                  where.row,    \
+                                  where.col,    \
+                                  fmt,          \
+                                  __VA_ARGS__); \
+        return 0;                               \
     } while (0)
 
-#define ANANAS_NATIVE_BAIL(msg)  do {          \
+#define ANANAS_NATIVE_BAIL(msg)  do {           \
         AnanasErrorContextMessage(error_ctx,    \
                                   where.row,    \
                                   where.col,    \
@@ -130,25 +115,26 @@ ERMIS_DECL_ARRAY(AnanasValue, AnanasValueArray)
     } while (0)
 
 #define ANANAS_CHECK_ARGS_COUNT(n) do {                                 \
-        if (args.count != (n)) {                                        \
+        if (args_count != (n)) {                                        \
             ANANAS_NATIVE_BAIL_FMT("Argument count mismatch: expected %d but got %zu instead", \
-                                    (n),                                \
-                                    args.count);                        \
+                                   (n),                                 \
+                                   args_count);                         \
         }                                                               \
     } while (0)
 
 #define ANANAS_CHECK_ARG_TYPE(n, arg_type, name)                        \
-    AnanasValue name##_arg = AnanasArgAt(args, (n));                    \
+    AnanasValue name##_arg = AnanasListAt(args, (n));                   \
     if (name##_arg.type != AnanasValueType_##arg_type) {                \
         ANANAS_NATIVE_BAIL_FMT("Argument type mismatch: expected the '" #name "' argument at position %d to be of type %s but got type %s instead", \
-                                (n),                                    \
-                                AnanasTypeName(AnanasValueType_##arg_type), \
-                                AnanasTypeName(name##_arg.type));       \
+                               (n),                                     \
+                               AnanasTypeName(AnanasValueType_##arg_type), \
+                               AnanasTypeName(name##_arg.type));        \
     }
 
 #define ANANAS_NATIVE_RETURN(value) do { *result = (value); return 1; } while (0)
 
-typedef B32 (*AnanasNativeFunction)(AnanasArgs args,
+typedef B32 (*AnanasNativeFunction)(AnanasList *args,
+                                    UZ args_count,
                                     AnanasToken where,
                                     HeliosAllocator allocator,
                                     AnanasErrorContext *error_ctx,
@@ -187,5 +173,7 @@ struct AnanasMacro {
 #define ANANAS_BOOL(value) ((AnanasValue) {.type = AnanasValueType_Bool, .u = {.boolean = (value)}})
 #define ANANAS_FALSE ANANAS_BOOL(0)
 #define ANANAS_TRUE ANANAS_BOOL(1)
+
+UZ AnanasListCount(AnanasList *list);
 
 #endif // ANANAS_VALUE_H_

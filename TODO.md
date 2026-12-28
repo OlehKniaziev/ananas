@@ -10,3 +10,4 @@
   - [ ] The second stage compiler, written in statically typed version of the language
 - [ ] Efficient represantation of the `Const` LIR instruction
 - [ ] Don't use an arena for every allocation
+- [ ] Use setjmp/longjmp for error handling

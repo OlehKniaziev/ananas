@@ -101,7 +101,7 @@ B32 AnanasUnquoteForm(AnanasList *args,
 
             AnanasValue unquote_arg = unquote_args->car;
             if (unquote_arg.type == AnanasValueType_List) {
-                unquote_arg.u.list = AnanasListCopy(arena, unquote_arg.u.list);
+                unquote_arg.u.list = AnanasListCopy(arena, unquote_arg.u.list, 1);
             }
             if (!AnanasEval(unquote_arg, arena, env, &current_args->car, error_ctx)) return 0;
         } else if (HeliosStringViewEqualCStr(car_symbol, "unquote-splice")) {
@@ -123,7 +123,7 @@ B32 AnanasUnquoteForm(AnanasList *args,
             if (unquoted_form.type != AnanasValueType_List || unquoted_form.u.list == NULL) {
                 current_args->car = unquoted_form;
             } else {
-                AnanasList *unquoted_list = AnanasListCopy(arena, unquoted_form.u.list);
+                AnanasList *unquoted_list = AnanasListCopy(arena, unquoted_form.u.list, 1);
                 if (unquoted_list != NULL) {
                     AnanasList *current_unquoted_list = unquoted_list;
                     while (current_unquoted_list->cdr != NULL) {
@@ -140,4 +140,74 @@ B32 AnanasUnquoteForm(AnanasList *args,
     }
 
     return 1;
+}
+
+AnanasList *AnanasListCopy(HeliosAllocator arena, AnanasList *list, B32 deep) {
+    AnanasList *out_list = NULL;
+    AnanasList *current_out_list = out_list;
+
+    while (list != NULL) {
+        AnanasList *l = HeliosAlloc(arena, sizeof(*l));
+
+        if (deep && list->car.type == AnanasValueType_List) {
+            AnanasList *list_to_copy = list->car.u.list;
+            l->car.type = AnanasValueType_List;
+            l->car.u.list = AnanasListCopy(arena, list_to_copy, deep);
+        } else {
+            l->car = list->car;
+        }
+
+        if (out_list == NULL) {
+            out_list = l;
+            current_out_list = l;
+        } else {
+            current_out_list->cdr = l;
+            current_out_list = l;
+        }
+
+        list = list->cdr;
+    }
+
+    return out_list;
+}
+
+UZ AnanasListCount(AnanasList *list) {
+    UZ count = 0;
+
+    while (list) {
+        count += 1;
+        list = list->cdr;
+    }
+
+    return count;
+}
+
+AnanasValue AnanasListAt(AnanasList *list, UZ idx) {
+    UZ cur = 0;
+
+    while (list != NULL) {
+        if (idx == cur) {
+            return list->car;
+        }
+
+        cur += 1;
+
+        list = list->cdr;
+    }
+
+    HELIOS_PANIC_FMT("index %zu is out of range for a list of length %zu", idx, cur);
+}
+
+char *AnanasTypeName(AnanasValueType type) {
+    switch (type) {
+    case AnanasValueType_Int:      return "int";
+    case AnanasValueType_String:   return "string";
+    case AnanasValueType_Bool:     return "bool";
+    case AnanasValueType_Function: return "function";
+    case AnanasValueType_Macro:    return "macro";
+    case AnanasValueType_List:     return "list";
+    case AnanasValueType_Symbol:   return "symbol";
+    }
+
+    HELIOS_UNREACHABLE();
 }

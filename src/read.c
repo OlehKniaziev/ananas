@@ -24,7 +24,7 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasQuoteMacro) {
     results_list->car.u.symbol = HELIOS_SV_LIT("quote");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
-    results_list->cdr->car = AnanasArgAt(args, 0);
+    results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
     result->u.list = results_list;
@@ -39,7 +39,7 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasUnquoteMacro) {
     results_list->car.u.symbol = HELIOS_SV_LIT("unquote");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
-    results_list->cdr->car = AnanasArgAt(args, 0);
+    results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
     result->u.list = results_list;
@@ -54,7 +54,7 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasUnquoteSpliceMacro) {
     results_list->car.u.symbol = HELIOS_SV_LIT("unquote-splice");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
-    results_list->cdr->car = AnanasArgAt(args, 0);
+    results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
     result->u.list = results_list;
@@ -66,13 +66,13 @@ ERMIS_IMPL_HASHMAP(HeliosStringView, AnanasMacro *, AnanasReaderMacroTable, Heli
 void AnanasReaderTableInit(AnanasReaderTable *table, HeliosAllocator allocator) {
     AnanasReaderMacroTableInit(&table->reader_macros, allocator, 30);
 
-#define X(name, macro_proc) { \
-    AnanasMacro *macro = HeliosAlloc(allocator, sizeof(AnanasMacro)); \
-    macro->is_native = 1; \
-    macro->u.native = (macro_proc); \
-    AnanasReaderMacroTableInsert(&table->reader_macros, HELIOS_SV_LIT((name)), macro); \
+#define X(name, macro_proc) {                                           \
+        AnanasMacro *macro = HeliosAlloc(allocator, sizeof(AnanasMacro)); \
+        macro->is_native = 1;                                           \
+        macro->u.native = (macro_proc);                                 \
+        AnanasReaderMacroTableInsert(&table->reader_macros, HELIOS_SV_LIT((name)), macro); \
     }
-ANANAS_ENUM_READER_MACROS
+    ANANAS_ENUM_READER_MACROS
 #undef X
 }
 

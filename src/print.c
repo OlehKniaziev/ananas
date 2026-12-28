@@ -77,6 +77,8 @@ HeliosStringView AnanasPrint(HeliosAllocator allocator, AnanasValue node) {
         return (HeliosStringView) {.data = buffer, .count = offset + 1};
     }
     }
+
+    HELIOS_UNREACHABLE();
 }
 
 void AnanasPrintStdout(AnanasValue value) {

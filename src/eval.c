@@ -1,5 +1,6 @@
 #include "eval.h"
 #include "print.h"
+#include "builtin.h"
 
 ERMIS_IMPL_HASHMAP(HeliosStringView, AnanasValue, AnanasEnvMap, HeliosStringViewEqual, AnanasFnv1Hash)
 
@@ -74,6 +75,8 @@ static B32 AnanasConvertToBool(AnanasValue value) {
 
     case AnanasValueType_Bool: return value.u.boolean;
     }
+
+    HELIOS_UNREACHABLE();
 }
 
 static B32 AnanasEvalFormList(AnanasList *form_list,
@@ -99,25 +102,29 @@ static B32 AnanasEvalFunctionWithArgumentList(AnanasFunction *function,
                                               AnanasErrorContext *error_ctx,
                                               AnanasValue *result) {
     if (function->is_native) {
-        AnanasValueArray args_array;
-        AnanasValueArrayInit(&args_array, allocator, 10);
+        UZ args_count = 0;
+        AnanasList *evaled_args = NULL;
+        AnanasList *evaled_args_current = evaled_args;
 
         while (args_list != NULL) {
-            AnanasValue arg_value;
-            if (!AnanasEval(args_list->car, allocator, env, &arg_value, error_ctx)) return 0;
+            args_count += 1;
 
-            AnanasValueArrayPush(&args_array, arg_value);
+            AnanasList *cell = HeliosAlloc(allocator, sizeof(*evaled_args->cdr));
+            if (!AnanasEval(args_list->car, allocator, env, &cell->car, error_ctx)) return 0;
+
+            if (evaled_args == NULL) {
+                evaled_args = cell;
+                evaled_args_current = cell;
+            } else {
+                evaled_args_current->cdr = cell;
+                evaled_args_current = cell;
+            }
 
             args_list = args_list->cdr;
         }
 
-        AnanasArgs call_args = {
-            .values = args_array.items,
-            .count = args_array.count,
-        };
-
         AnanasNativeFunction native_function = function->u.native;
-        return native_function(call_args, where, allocator, error_ctx, result);
+        return native_function(evaled_args, args_count, where, allocator, error_ctx, result);
     }
 
     AnanasUserFunction user_function = function->u.user;
@@ -231,18 +238,10 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
     if (macro->is_native) {
         AnanasNativeMacro native_macro = macro->u.native;
 
-        AnanasValueArray args_array;
-        AnanasValueArrayInit(&args_array, allocator, 10);
+        AnanasList *call_args = AnanasListCopy(allocator, args_list, 0);
+        UZ args_count = AnanasListCount(call_args);
 
-        while (args_list != NULL) {
-            AnanasValue arg = args_list->car;
-            AnanasValueArrayPush(&args_array, arg);
-            args_list = args_list->cdr;
-        }
-
-        AnanasArgs call_args = {.values = args_array.items, .count = args_array.count};
-
-        return native_macro(call_args, where, allocator, error_ctx, result);
+        return native_macro(call_args, args_count, where, allocator, error_ctx, result);
     }
 
     AnanasUserMacro user_macro = macro->u.user;
@@ -319,26 +318,24 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
                               result);
 }
 
-static const char *AnanasTypeName(AnanasValueType type) {
-    switch (type) {
-    case AnanasValueType_Int:      return "int";
-    case AnanasValueType_String:   return "string";
-    case AnanasValueType_Bool:     return "bool";
-    case AnanasValueType_Function: return "function";
-    case AnanasValueType_Macro:    return "macro";
-    case AnanasValueType_List:     return "list";
-    case AnanasValueType_Symbol:   return "symbol";
-    }
-}
+#define BUILTIN_CTX() ((AnanasBuiltinContext){.where = where, .alloc = arena, .error = error_ctx})
+
+#define CALL_BUILTIN(res, fn, ...) do {                 \
+        AnanasBuiltinContext _ctx = BUILTIN_CTX();      \
+        res = AnanasBuiltin##fn(&_ctx, __VA_ARGS__);    \
+        if (!_ctx.error->ok) return 0;                  \
+    } while (0)
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCons) {
     ANANAS_CHECK_ARGS_COUNT(2);
 
     ANANAS_CHECK_ARG_TYPE(1, List, cdr);
 
-    AnanasList *list = HeliosAlloc(arena, sizeof(*list));
-    list->car = args.values[0];
-    list->cdr = cdr_arg.u.list;
+    AnanasValue car = args->car;
+    AnanasList *cdr = cdr_arg.u.list;
+
+    AnanasList *list = NULL;
+    CALL_BUILTIN(list, Cons, car, cdr);
 
     result->type = AnanasValueType_List;
     result->u.list = list;
@@ -347,26 +344,13 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCons) {
 }
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasListProc) {
-    (void) where;
-    (void) error_ctx;
+    (void) args_count;
 
-    AnanasList *result_list = NULL;
-    AnanasList *current_list = result_list;
-
-    for (UZ i = 0; i < args.count; ++i) {
-        AnanasList *list = HeliosAlloc(arena, sizeof(*list));
-        list->car = args.values[i];
-        if (result_list == NULL) {
-            result_list = list;
-            current_list = list;
-        } else {
-            current_list->cdr = list;
-            current_list = list;
-        }
-    }
+    AnanasList *list = NULL;
+    CALL_BUILTIN(list, List, args);
 
     result->type = AnanasValueType_List;
-    result->u.list = result_list;
+    result->u.list = list;
     return 1;
 }
 
@@ -376,12 +360,11 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCar) {
 
     ANANAS_CHECK_ARG_TYPE(0, List, list);
 
-    AnanasList *list = list_arg.u.list;
-    if (list == NULL) {
-        ANANAS_NATIVE_BAIL("called 'car' on an empty list");
-    }
+    AnanasValue car = {0};
+    CALL_BUILTIN(car, Car, list_arg.u.list);
 
-    ANANAS_NATIVE_RETURN(list->car);
+    *result = car;
+    return 1;
 }
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCdr) {
@@ -390,13 +373,11 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCdr) {
 
     ANANAS_CHECK_ARG_TYPE(0, List, list);
 
-    AnanasList *list = list_arg.u.list;
-    if (list == NULL) {
-        ANANAS_NATIVE_BAIL("called 'cdr' on an empty list");
-    }
+    AnanasList *cdr = NULL;
+    CALL_BUILTIN(cdr, Cdr, list_arg.u.list);
 
     result->type = AnanasValueType_List;
-    result->u.list = list->cdr;
+    result->u.list = cdr;
     return 1;
 }
 
@@ -405,15 +386,11 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasReadFile) {
 
     ANANAS_CHECK_ARG_TYPE(0, String, file_name);
 
-    HeliosStringView file_name = file_name_arg.u.string;
-    HeliosStringView file_contents = HeliosReadEntireFile(arena, file_name);
-    if (file_contents.data == NULL) {
-        *result = ANANAS_FALSE;
-        return 1;
-    }
+    AnanasString contents = {0};
+    CALL_BUILTIN(contents, ReadFile, file_name_arg.u.string);
 
     result->type = AnanasValueType_String;
-    result->u.string = file_contents;
+    result->u.string = contents;
     return 1;
 }
 
@@ -423,178 +400,86 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasStringSplit) {
     ANANAS_CHECK_ARG_TYPE(0, String, string);
     ANANAS_CHECK_ARG_TYPE(1, String, separator);
 
-    HeliosStringView string = string_arg.u.string;
-    HeliosStringView separator = separator_arg.u.string;
-
-    AnanasList *results_list = NULL;
-    AnanasList *current_list = results_list;
-
-    UZ substring_start = 0;
-    for (SZ i = 0; i < (SZ)string.count - (SZ)separator.count + 1; ) {
-        HeliosStringView s = {.data = &string.data[i], .count = separator.count};
-        if (!HeliosStringViewEqual(separator, s)) {
-            ++i;
-            continue;
-        }
-
-        HeliosStringView string_part = {.data = &string.data[substring_start], .count = i - substring_start};
-
-        AnanasList *list = HeliosAlloc(arena, sizeof(*list));
-        list->car.type = AnanasValueType_String;
-        list->car.u.string = string_part;
-
-        if (results_list == NULL) {
-            results_list = list;
-            current_list = list;
-        } else {
-            current_list->cdr = list;
-            current_list = list;
-        }
-
-        substring_start = i + s.count;
-        i += s.count;
-    }
-
-    HeliosStringView last_string_part = {.data = &string.data[substring_start], .count = string.count - substring_start};
-
-    AnanasList *list = HeliosAlloc(arena, sizeof(*list));
-    list->car.type = AnanasValueType_String;
-    list->car.u.string = last_string_part;
-
-    if (results_list == NULL) {
-        results_list = list;
-    } else {
-        current_list->cdr = list;
-    }
+    AnanasList *parts = NULL;
+    CALL_BUILTIN(parts, StringSplit, string_arg.u.string, separator_arg.u.string);
 
     result->type = AnanasValueType_List;
-    result->u.list = results_list;
+    result->u.list = parts;
     return 1;
 }
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcat) {
-    if (args.count == 0) {
-        ANANAS_NATIVE_BAIL("no arguments passed to 'concat'");
-    }
+    (void) args_count;
 
-    AnanasDString buf = {0};
-    AnanasDStringInit(&buf, arena, 1024);
-
-    for (UZ i = 0; i < args.count; ++i) {
-        AnanasValue arg = AnanasArgAt(args, i);
-        if (arg.type != AnanasValueType_String) {
-            AnanasErrorContextMessage(error_ctx,
-                                      arg.token.row,
-                                      arg.token.col,
-                                      "expected a value of type string, got %s instead",
-                                      AnanasTypeName(arg.type));
-            return 0;
-        }
-
-        HeliosStringView sym = arg.u.string;
-        for (UZ j = 0; j < sym.count; ++j) {
-            AnanasDStringPush(&buf, sym.data[j]);
-        }
-    }
+    AnanasString str = {0};
+    CALL_BUILTIN(str, Concat, args);
 
     result->type = AnanasValueType_String;
-    result->u.symbol.data = buf.items;
-    result->u.symbol.count = buf.count;
+    result->u.string = str;
     return 1;
 }
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcatSyms) {
-    if (args.count == 0) {
-        ANANAS_NATIVE_BAIL("no arguments passed to 'concat-syms'");
-    }
+    (void) args_count;
 
-    AnanasDString buf = {0};
-    AnanasDStringInit(&buf, arena, 1024);
-
-    for (UZ i = 0; i < args.count; ++i) {
-        AnanasValue arg = AnanasArgAt(args, i);
-        if (arg.type != AnanasValueType_Symbol) {
-            AnanasErrorContextMessage(error_ctx,
-                                      arg.token.row,
-                                      arg.token.col,
-                                      "expected a value of type symbol, got %s instead",
-                                      AnanasTypeName(arg.type));
-            return 0;
-        }
-
-        HeliosStringView sym = arg.u.symbol;
-        for (UZ j = 0; j < sym.count; ++j) {
-            AnanasDStringPush(&buf, sym.data[j]);
-        }
-    }
+    AnanasString sym = {0};
+    CALL_BUILTIN(sym, ConcatSyms, args);
 
     result->type = AnanasValueType_Symbol;
-    result->u.symbol.data = buf.items;
-    result->u.symbol.count = buf.count;
+    result->u.symbol = sym;
     return 1;
 }
 
 ANANAS_DEFINE_NATIVE_FUNCTION(AnanasSubstring) {
-    (void) arena;
-
-    if (args.count < 2) {
-        ANANAS_NATIVE_BAIL_FMT("expected at least 2 arguments, got %zu instead", args.count);
+    if (args_count < 2 || args_count > 3) {
+        ANANAS_NATIVE_BAIL_FMT("expected 2 or 3 arguments, got %zu instead", args_count);
     }
 
     ANANAS_CHECK_ARG_TYPE(0, String, string);
     ANANAS_CHECK_ARG_TYPE(1, Int, start);
 
     HeliosStringView string = string_arg.u.string;
-    UZ substring_start = start_arg.u.integer;
 
-    if (substring_start >= string.count) {
-        result->type = AnanasValueType_String;
-        result->u.string = HELIOS_SV_LIT("");
-        return 1;
-    }
+    AnanasInt start = args->cdr->car.u.integer;
+    AnanasInt count = (AnanasInt) string.count - start;
 
-    UZ substring_count;
-
-    if (args.count == 2) {
-        substring_count = string.count - substring_start;
-    } else if (args.count == 3) {
+    if (args_count == 3) {
         ANANAS_CHECK_ARG_TYPE(2, Int, count);
-        substring_count = count_arg.u.integer;
-
-        UZ available_bytes = string.count - substring_start;
-        if (available_bytes < substring_count) {
-            ANANAS_NATIVE_BAIL_FMT("number of available bytes %zu in string is less than requested (%zu)", available_bytes, substring_count);
-        }
+        count = count_arg.u.integer;
     } else {
         HELIOS_UNREACHABLE();
     }
 
+    AnanasString substring = {0};
+    CALL_BUILTIN(substring, Substring, string, start, count);
+
     result->type = AnanasValueType_String;
-    result->u.string.data = &string.data[substring_start];
-    result->u.string.count = substring_count;
+    result->u.string = substring;
     return 1;
 }
 
 ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintBuiltin) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
-    AnanasValue value = AnanasArgAt(args, 0);
+    AnanasValue value = args->car;
 
-    HeliosStringView string = AnanasPrint(arena, value);
-    printf(HELIOS_SV_FMT "\n", HELIOS_SV_ARG(string));
-    ANANAS_NATIVE_RETURN(value);
+    AnanasValue ret = {0};
+    CALL_BUILTIN(ret, Print, value);
+
+    ANANAS_NATIVE_RETURN(ret);
 }
 
 ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintString) {
-    (void) arena;
-
     ANANAS_CHECK_ARGS_COUNT(1);
 
     ANANAS_CHECK_ARG_TYPE(0, String, s);
 
-    HeliosStringView s = s_arg.u.string;
-    printf(HELIOS_SV_FMT "\n", HELIOS_SV_ARG(s));
-    ANANAS_NATIVE_RETURN(s_arg);
+    AnanasString s = s_arg.u.string;
+
+    AnanasValue ret = {0};
+    CALL_BUILTIN(ret, PrintString, s);
+
+    ANANAS_NATIVE_RETURN(ret);
 }
 
 ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRead) {
@@ -602,71 +487,12 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRead) {
 
     ANANAS_CHECK_ARG_TYPE(0, String, source);
 
-    HeliosStringView source = source_arg.u.string;
-
-    HeliosString8Stream source_stream;
-    HeliosString8StreamInit(&source_stream, source.data, source.count);
-
-    AnanasLexer lexer;
-    AnanasLexerInit(&lexer, &source_stream);
-
-    AnanasReaderTable reader_table;
-    AnanasReaderTableInit(&reader_table, arena);
-
-    AnanasList *result_list = NULL;
-    AnanasList *current_list = result_list;
-
-    AnanasValue read_result;
-    while (AnanasReaderNext(&lexer, &reader_table, arena, &read_result, error_ctx)) {
-        AnanasList *list = HeliosAlloc(arena, sizeof(*list));
-        list->car = read_result;
-
-        if (result_list == NULL) {
-            result_list = list;
-            current_list = list;
-        } else {
-            current_list->cdr = list;
-            current_list = list;
-        }
-    }
-
-    if (!error_ctx->ok) return 0;
+    AnanasList *forms = NULL;
+    CALL_BUILTIN(forms, Read, source_arg.u.string);
 
     result->type = AnanasValueType_List;
-    result->u.list = result_list;
+    result->u.list = forms;
     return 1;
-}
-
-static B32 AnanasEqual(AnanasValue lhs, AnanasValue rhs) {
-    if (lhs.type != rhs.type) return 0;
-
-    switch (lhs.type) {
-    case AnanasValueType_Int: return lhs.u.integer == rhs.u.integer;
-    case AnanasValueType_Bool: return lhs.u.boolean == rhs.u.boolean;
-    case AnanasValueType_String: return HeliosStringViewEqual(lhs.u.string, rhs.u.string);
-    case AnanasValueType_Function: return lhs.u.function == rhs.u.function;
-    case AnanasValueType_Macro: return lhs.u.macro == rhs.u.macro;
-    case AnanasValueType_Symbol: return HeliosStringViewEqual(lhs.u.symbol, rhs.u.symbol);
-    case AnanasValueType_List: {
-        AnanasList *lhs_list = lhs.u.list;
-        AnanasList *rhs_list = rhs.u.list;
-
-        while (lhs_list != NULL) {
-            if (rhs_list == NULL) return 0;
-
-            AnanasValue lhs_car = lhs_list->car;
-            AnanasValue rhs_car = rhs_list->car;
-            if (!AnanasEqual(lhs_car, rhs_car)) return 0;
-
-            lhs_list = lhs_list->cdr;
-            rhs_list = rhs_list->cdr;
-        }
-
-        return rhs_list == NULL;
-    }
-    }
-
-    HELIOS_UNREACHABLE();
 }
 
 ANANAS_DECLARE_NATIVE_FUNCTION(AnanasEqualBuiltin) {
@@ -674,11 +500,13 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasEqualBuiltin) {
 
     ANANAS_CHECK_ARGS_COUNT(2);
 
-    AnanasValue lhs = AnanasArgAt(args, 0);
-    AnanasValue rhs = AnanasArgAt(args, 1);
+    AnanasValue lhs = args->car;
+    AnanasValue rhs = args->cdr->car;
+
+    AnanasBool equal = AnanasBuiltinEqual(lhs, rhs);
 
     result->type = AnanasValueType_Bool;
-    result->u.boolean = AnanasEqual(lhs, rhs);
+    result->u.boolean = equal;
     return 1;
 }
 
@@ -687,10 +515,12 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasType) {
 
     ANANAS_CHECK_ARGS_COUNT(1);
 
-    AnanasValue arg = AnanasArgAt(args, 0);
-    const char *type_name = AnanasTypeName(arg.type);
+    AnanasValue arg = args->car;
+
+    AnanasSymbol type = AnanasBuiltinType(arg);
+
     result->type = AnanasValueType_Symbol;
-    result->u.symbol = HELIOS_SV_LIT(type_name);
+    result->u.symbol = type;
     return 1;
 }
 
@@ -706,7 +536,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPlus) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
-    result->u.integer = lhs + rhs;
+    result->u.integer = AnanasBuiltinPlus(lhs, rhs);
     return 1;
 }
 
@@ -722,7 +552,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasMinus) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
-    result->u.integer = lhs - rhs;
+    result->u.integer = AnanasBuiltinMinus(lhs, rhs);
     return 1;
 }
 
@@ -738,7 +568,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasStar) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
-    result->u.integer = lhs * rhs;
+    result->u.integer = AnanasBuiltinStar(lhs, rhs);
     return 1;
 }
 
@@ -754,20 +584,18 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRem) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
-    result->u.integer = lhs % rhs;
+    result->u.integer = AnanasBuiltinRem(lhs, rhs);
     return 1;
 }
 
 ANANAS_DECLARE_NATIVE_FUNCTION(AnanasToString) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
-    AnanasValue arg = AnanasArgAt(args, 0);
+    AnanasValue arg = args->car;
 
-    if (arg.type == AnanasValueType_String) {
-        ANANAS_NATIVE_RETURN(arg);
-    }
+    AnanasString s = {0};
+    CALL_BUILTIN(s, ToString, arg);
 
-    HeliosStringView s = AnanasPrint(arena, arg);
     result->type = AnanasValueType_String;
     result->u.string = s;
     return 1;
@@ -779,9 +607,11 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasError) {
     ANANAS_CHECK_ARGS_COUNT(1);
     ANANAS_CHECK_ARG_TYPE(0, String, msg);
 
-    HeliosStringView msg = msg_arg.u.string;
-    *result = ANANAS_FALSE;
-    ANANAS_NATIVE_BAIL_FMT(HELIOS_SV_FMT, HELIOS_SV_ARG(msg));
+    AnanasValue ret = {0};
+    CALL_BUILTIN(ret, Error, msg_arg.u.string);
+
+    *result = ret;
+    return 1;
 }
 
 B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasValue *result, AnanasErrorContext *error_ctx) {
@@ -1136,7 +966,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             }
 
             // NOTE(oleh): Not even sure if it's the right thing to copy and then modify this shit.
-            AnanasList *unquote_args = AnanasListCopy(arena, args_list);
+            AnanasList *unquote_args = AnanasListCopy(arena, args_list, 1);
 
             if (!AnanasUnquoteForm(unquote_args, arena, env, error_ctx)) return 0;
 
@@ -1386,4 +1216,6 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         }
     }
     }
+
+    HELIOS_UNREACHABLE();
 }
