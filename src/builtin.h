@@ -39,4 +39,26 @@ AnanasValue AnanasBuiltinError(AnanasBuiltinContext *ctx, AnanasString msg);
 
 AnanasString AnanasBuiltinToString(AnanasBuiltinContext *ctx, AnanasValue value);
 
+#define ANANAS_ENUM_BUILTIN_HANDLERS            \
+    X("cons", AnanasDoCons)                     \
+    X("read-file", AnanasDoReadFile)            \
+    X("list", AnanasDoList)                     \
+    X("car", AnanasDoCar)                       \
+    X("cdr", AnanasDoCdr)                       \
+    X("string-split", AnanasDoStringSplit)      \
+    X("concat", AnanasDoConcat)                 \
+    X("concat-syms", AnanasDoConcatSyms)        \
+    X("substring", AnanasDoSubstring)           \
+    X("print", AnanasDoPrint)                   \
+    X("print-string", AnanasDoPrintString)      \
+    X("read", AnanasDoRead)                     \
+    X("=", AnanasDoEqual)                       \
+    X("type", AnanasDoType)                     \
+    X("+", AnanasDoPlus)                        \
+    X("-", AnanasDoMinus)                       \
+    X("*", AnanasDoStar)                        \
+    X("rem", AnanasDoRem)                       \
+    X("to-string", AnanasDoToString)            \
+    X("error", AnanasDoError)
+
 #endif // ANANAS_BUILTIN_H_

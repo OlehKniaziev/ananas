@@ -19,49 +19,6 @@ void AnanasEnvInit(AnanasEnv *env, AnanasEnv *parent_env, HeliosAllocator alloca
     env->parent_env = parent_env;
 }
 
-#define ANANAS_ENUM_NATIVE_FUNCTIONS \
-    X("cons", AnanasCons) \
-    X("read-file", AnanasReadFile) \
-    X("list", AnanasListProc) \
-    X("car", AnanasCar) \
-    X("cdr", AnanasCdr) \
-    X("string-split", AnanasStringSplit) \
-    X("concat", AnanasConcat) \
-    X("concat-syms", AnanasConcatSyms) \
-    X("substring", AnanasSubstring) \
-    X("print", AnanasPrintBuiltin) \
-    X("print-string", AnanasPrintString) \
-    X("read", AnanasRead) \
-    X("=", AnanasEqualBuiltin) \
-    X("type", AnanasType) \
-    X("+", AnanasPlus) \
-    X("-", AnanasMinus) \
-    X("*", AnanasStar) \
-    X("rem", AnanasRem) \
-    X("to-string", AnanasToString) \
-    X("error", AnanasError)
-
-#define X(name, func) ANANAS_DECLARE_NATIVE_FUNCTION(func);
-ANANAS_ENUM_NATIVE_FUNCTIONS
-#undef X
-
-void AnanasRootEnvPopulate(AnanasEnv *env) {
-    HeliosAllocator allocator = env->map.allocator;
-
-    AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT("true"), ANANAS_TRUE);
-    AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT("false"), ANANAS_FALSE);
-
-#define X(name, func) { \
-    AnanasFunction *native_func = HeliosAlloc(allocator, sizeof(AnanasFunction)); \
-    native_func->is_native = 1; \
-    native_func->u.native = func; \
-    AnanasValue func_value = {.type = AnanasValueType_Function, .u = {.function = native_func}}; \
-    AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT(name), func_value); \
-    }
-ANANAS_ENUM_NATIVE_FUNCTIONS
-#undef X
-}
-
 static B32 AnanasConvertToBool(AnanasValue value) {
     switch (value.type) {
     case AnanasValueType_Int: return value.u.integer;
@@ -318,6 +275,8 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
                               result);
 }
 
+#define EVAL_DEFINE_BUILTIN(name) ANANAS_DEFINE_NATIVE_FUNCTION(Eval_##name)
+
 #define BUILTIN_CTX() ((AnanasBuiltinContext){.where = where, .alloc = arena, .error = error_ctx})
 
 #define CALL_BUILTIN(res, fn, ...) do {                 \
@@ -326,7 +285,7 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
         if (!_ctx.error->ok) return 0;                  \
     } while (0)
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCons) {
+EVAL_DEFINE_BUILTIN(AnanasDoCons) {
     ANANAS_CHECK_ARGS_COUNT(2);
 
     ANANAS_CHECK_ARG_TYPE(1, List, cdr);
@@ -343,7 +302,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCons) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasListProc) {
+EVAL_DEFINE_BUILTIN(AnanasDoList) {
     (void) args_count;
 
     AnanasList *list = NULL;
@@ -354,7 +313,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasListProc) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCar) {
+EVAL_DEFINE_BUILTIN(AnanasDoCar) {
     (void) arena;
     ANANAS_CHECK_ARGS_COUNT(1);
 
@@ -367,7 +326,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCar) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCdr) {
+EVAL_DEFINE_BUILTIN(AnanasDoCdr) {
     (void) arena;
     ANANAS_CHECK_ARGS_COUNT(1);
 
@@ -381,7 +340,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasCdr) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasReadFile) {
+EVAL_DEFINE_BUILTIN(AnanasDoReadFile) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
     ANANAS_CHECK_ARG_TYPE(0, String, file_name);
@@ -394,7 +353,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasReadFile) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasStringSplit) {
+EVAL_DEFINE_BUILTIN(AnanasDoStringSplit) {
     ANANAS_CHECK_ARGS_COUNT(2);
 
     ANANAS_CHECK_ARG_TYPE(0, String, string);
@@ -408,7 +367,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasStringSplit) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcat) {
+EVAL_DEFINE_BUILTIN(AnanasDoConcat) {
     (void) args_count;
 
     AnanasString str = {0};
@@ -419,7 +378,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcat) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcatSyms) {
+EVAL_DEFINE_BUILTIN(AnanasDoConcatSyms) {
     (void) args_count;
 
     AnanasString sym = {0};
@@ -430,7 +389,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasConcatSyms) {
     return 1;
 }
 
-ANANAS_DEFINE_NATIVE_FUNCTION(AnanasSubstring) {
+EVAL_DEFINE_BUILTIN(AnanasDoSubstring) {
     if (args_count < 2 || args_count > 3) {
         ANANAS_NATIVE_BAIL_FMT("expected 2 or 3 arguments, got %zu instead", args_count);
     }
@@ -458,7 +417,7 @@ ANANAS_DEFINE_NATIVE_FUNCTION(AnanasSubstring) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintBuiltin) {
+EVAL_DEFINE_BUILTIN(AnanasDoPrint) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
     AnanasValue value = args->car;
@@ -469,7 +428,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintBuiltin) {
     ANANAS_NATIVE_RETURN(ret);
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintString) {
+EVAL_DEFINE_BUILTIN(AnanasDoPrintString) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
     ANANAS_CHECK_ARG_TYPE(0, String, s);
@@ -482,7 +441,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPrintString) {
     ANANAS_NATIVE_RETURN(ret);
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRead) {
+EVAL_DEFINE_BUILTIN(AnanasDoRead) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
     ANANAS_CHECK_ARG_TYPE(0, String, source);
@@ -495,7 +454,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRead) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasEqualBuiltin) {
+EVAL_DEFINE_BUILTIN(AnanasDoEqual) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(2);
@@ -510,7 +469,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasEqualBuiltin) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasType) {
+EVAL_DEFINE_BUILTIN(AnanasDoType) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(1);
@@ -524,7 +483,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasType) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPlus) {
+EVAL_DEFINE_BUILTIN(AnanasDoPlus) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(2);
@@ -540,7 +499,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasPlus) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasMinus) {
+EVAL_DEFINE_BUILTIN(AnanasDoMinus) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(2);
@@ -556,7 +515,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasMinus) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasStar) {
+EVAL_DEFINE_BUILTIN(AnanasDoStar) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(2);
@@ -572,7 +531,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasStar) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRem) {
+EVAL_DEFINE_BUILTIN(AnanasDoRem) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(2);
@@ -588,7 +547,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasRem) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasToString) {
+EVAL_DEFINE_BUILTIN(AnanasDoToString) {
     ANANAS_CHECK_ARGS_COUNT(1);
 
     AnanasValue arg = args->car;
@@ -601,7 +560,7 @@ ANANAS_DECLARE_NATIVE_FUNCTION(AnanasToString) {
     return 1;
 }
 
-ANANAS_DECLARE_NATIVE_FUNCTION(AnanasError) {
+EVAL_DEFINE_BUILTIN(AnanasDoError) {
     (void) arena;
 
     ANANAS_CHECK_ARGS_COUNT(1);
@@ -1218,4 +1177,21 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
     }
 
     HELIOS_UNREACHABLE();
+}
+
+void AnanasRootEnvPopulate(AnanasEnv *env) {
+    HeliosAllocator allocator = env->map.allocator;
+
+    AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT("true"), ANANAS_TRUE);
+    AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT("false"), ANANAS_FALSE);
+
+#define X(name, func) {                                                 \
+        AnanasFunction *native_func = HeliosAlloc(allocator, sizeof(AnanasFunction)); \
+        native_func->is_native = 1;                                     \
+        native_func->u.native = Eval_##func;                            \
+        AnanasValue func_value = {.type = AnanasValueType_Function, .u = {.function = native_func}}; \
+        AnanasEnvMapInsert(&env->map, HELIOS_SV_LIT(name), func_value); \
+    }
+    ANANAS_ENUM_BUILTIN_HANDLERS
+#undef X
 }
