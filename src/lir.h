@@ -132,6 +132,6 @@ typedef struct {
 
 B32 AnanasLIR_CompileProgram(AnanasLIR_CompilerContext *ctx,
                              AnanasValueArray prog,
-                             AnanasLIR_CompiledModule *module);
+                             AnanasLIR_CompiledModule *mod);
 
 #endif // ANANAS_LIR_H_

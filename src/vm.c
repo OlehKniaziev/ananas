@@ -8,9 +8,9 @@ static void RunStateInit(AnanasVM_RunState *rs,
                          AnanasVM_RunState *parent,
                          U8 *bytecode,
                          UZ bytecode_count,
-                         AnanasLIR_CompiledModule module) {
+                         AnanasLIR_CompiledModule mod) {
     rs->parent = parent;
-    rs->mod = module;
+    rs->mod = mod;
     rs->bytecode = bytecode;
     rs->bytecode_count = bytecode_count;
     rs->ip = 0;
@@ -713,16 +713,16 @@ static AnanasVM_RunState *AllocRunState(AnanasVM *vm,
                                         AnanasVM_RunState *parent,
                                         U8 *bytecode,
                                         UZ bytecode_count,
-                                        AnanasLIR_CompiledModule module) {
+                                        AnanasLIR_CompiledModule mod) {
     if (vm->rs_pool == NULL) {
         AnanasVM_RunState *rs = HeliosAlloc(vm->allocator, sizeof(AnanasVM_RunState));
-        RunStateInit(rs, parent, bytecode, bytecode_count, module);
+        RunStateInit(rs, parent, bytecode, bytecode_count, mod);
         return rs;
     }
 
     AnanasVM_RunState *rs = vm->rs_pool;
     vm->rs_pool = rs->parent;
-    RunStateInit(rs, parent, bytecode, bytecode_count, module);
+    RunStateInit(rs, parent, bytecode, bytecode_count, mod);
     return rs;
 }
 
@@ -941,10 +941,10 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
     return 1;
 }
 
-B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule module) {
+B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule mod) {
     vm->error.ok = 1;
     AnanasVM_RunState rs = {0};
-    RunStateInit(&rs, NULL, module.bytecode, module.bytecode_count, module);
+    RunStateInit(&rs, NULL, mod.bytecode, mod.bytecode_count, mod);
     return Run(vm, &rs);
 }
 

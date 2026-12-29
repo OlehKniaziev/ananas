@@ -201,7 +201,7 @@ static void AnanasLIR_DumpBytecode(AnanasLIR_CompiledModule *mod, U8 *bcode, UZ 
 static void AnanasLIR_CompileFile(AnanasArena *arena,
                                   AnanasLIR_CompilerContext *ctx,
                                   HeliosStringView file_path,
-                                  AnanasLIR_CompiledModule *module) {
+                                  AnanasLIR_CompiledModule *mod) {
     HeliosAllocator allocator = AnanasArenaToHeliosAllocator(arena);
 
     HeliosStringView file_contents = HeliosReadEntireFile(allocator, file_path);
@@ -235,7 +235,7 @@ static void AnanasLIR_CompileFile(AnanasArena *arena,
         exit(1);
     }
 
-    B32 ok = AnanasLIR_CompileProgram(ctx, program, module);
+    B32 ok = AnanasLIR_CompileProgram(ctx, program, mod);
     HELIOS_ASSERT(ok);
 }
 
@@ -263,15 +263,15 @@ int main(int argc, char **argv) {
             AnanasLIR_CompilerContextInit(&ctx, arena_allocator, &temp);
 
             HeliosStringView file_path = HELIOS_SV_LIT(argv[2]);
-            AnanasLIR_CompiledModule module = {0};
-            AnanasLIR_CompileFile(&arena, &ctx, file_path, &module);
+            AnanasLIR_CompiledModule mod = {0};
+            AnanasLIR_CompileFile(&arena, &ctx, file_path, &mod);
 
-            AnanasLIR_DumpBytecode(&module, module.bytecode, module.bytecode_count);
+            AnanasLIR_DumpBytecode(&mod, mod.bytecode, mod.bytecode_count);
 
-            for (UZ i = 0; i < module.lambdas_count; ++i) {
-                AnanasLIR_CompiledLambda lam = module.lambdas[i];
+            for (UZ i = 0; i < mod.lambdas_count; ++i) {
+                AnanasLIR_CompiledLambda lam = mod.lambdas[i];
                 printf("Lambda %zu:\n", i);
-                AnanasLIR_DumpBytecode(&module, lam.bytecode, lam.bytecode_count);
+                AnanasLIR_DumpBytecode(&mod, lam.bytecode, lam.bytecode_count);
             }
 
             exit(0);
@@ -280,15 +280,15 @@ int main(int argc, char **argv) {
             AnanasLIR_CompilerContextInit(&ctx, arena_allocator, &temp);
 
             HeliosStringView file_path = HELIOS_SV_LIT(argv[2]);
-            AnanasLIR_CompiledModule module = {0};
-            AnanasLIR_CompileFile(&arena, &ctx, file_path, &module);
+            AnanasLIR_CompiledModule mod = {0};
+            AnanasLIR_CompileFile(&arena, &ctx, file_path, &mod);
 
-            AnanasLIR_DumpBytecode(&module, module.bytecode, module.bytecode_count);
+            AnanasLIR_DumpBytecode(&mod, mod.bytecode, mod.bytecode_count);
 
-            for (UZ i = 0; i < module.lambdas_count; ++i) {
-                AnanasLIR_CompiledLambda lam = module.lambdas[i];
+            for (UZ i = 0; i < mod.lambdas_count; ++i) {
+                AnanasLIR_CompiledLambda lam = mod.lambdas[i];
                 printf("Lambda %zu:\n", i);
-                AnanasLIR_DumpBytecode(&module, lam.bytecode, lam.bytecode_count);
+                AnanasLIR_DumpBytecode(&mod, lam.bytecode, lam.bytecode_count);
             }
 
             HeliosAllocator allocator = HeliosNewMallocAllocator();
@@ -296,7 +296,7 @@ int main(int argc, char **argv) {
             AnanasVM vm = {0};
             AnanasVM_Init(&vm, allocator);
 
-            if (!AnanasVM_ExecModule(&vm, module)) {
+            if (!AnanasVM_ExecModule(&vm, mod)) {
                 fprintf(stderr, "VM error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(vm.error.error_buffer));
                 exit(1);
             }

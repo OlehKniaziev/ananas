@@ -358,17 +358,17 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
     HELIOS_UNREACHABLE();
 }
 
-B32 AnanasLIR_CompileProgram(AnanasLIR_CompilerContext *ctx, AnanasValueArray prog, AnanasLIR_CompiledModule *module) {
+B32 AnanasLIR_CompileProgram(AnanasLIR_CompilerContext *ctx, AnanasValueArray prog, AnanasLIR_CompiledModule *mod) {
     for (UZ i = 0; i < prog.count; ++i) {
         AnanasValue value = AnanasValueArrayAt(&prog, i);
         if (!CompileValue(ctx, value)) return 0;
     }
 
-    module->bytecode = ctx->bytecode.bytes;
-    module->bytecode_count = ctx->bytecode.count;
-    module->lambdas = ctx->lambdas;
-    module->lambdas_count = ctx->lambdas_count;
-    module->string_pool = &ctx->string_pool;
+    mod->bytecode = ctx->bytecode.bytes;
+    mod->bytecode_count = ctx->bytecode.count;
+    mod->lambdas = ctx->lambdas;
+    mod->lambdas_count = ctx->lambdas_count;
+    mod->string_pool = &ctx->string_pool;
 
     return 1;
 }
