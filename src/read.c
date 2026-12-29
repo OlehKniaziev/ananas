@@ -125,7 +125,7 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
 
             AnanasList *list_car = HeliosAlloc(allocator, sizeof(*list_car));
             if (!AnanasReaderNext(lexer, table, allocator, &list_car->car, error_ctx)) {
-                HELIOS_ASSERT(!error_ctx->ok);
+                HELIOS_ASSERT(error_ctx->failed);
                 return 0;
             }
 

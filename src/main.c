@@ -23,7 +23,7 @@ static void AnanasEvalFile(HeliosAllocator allocator, HeliosStringView file_path
 
     U8 backing_error_buffer[1024];
     HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.ok = 1, .place = file_path, .error_buffer = error_buffer};
+    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -41,7 +41,7 @@ static void AnanasEvalFile(HeliosAllocator allocator, HeliosStringView file_path
         }
     }
 
-    if (!error_ctx.ok) {
+    if (error_ctx.failed) {
         fprintf(stderr, "Reader error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
         exit(1);
     } else {
@@ -66,7 +66,7 @@ void AnanasSON_CompileFile(AnanasArena *arena, HeliosStringView file_path) {
 
     U8 backing_error_buffer[1024];
     HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.ok = 1, .place = file_path, .error_buffer = error_buffer};
+    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -80,7 +80,7 @@ void AnanasSON_CompileFile(AnanasArena *arena, HeliosStringView file_path) {
         HELIOS_VERIFY(son_value != NULL);
     }
 
-    if (!error_ctx.ok) {
+    if (error_ctx.failed) {
         fprintf(stderr, "Reader error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
         exit(1);
     }
@@ -218,7 +218,7 @@ static void AnanasLIR_CompileFile(AnanasArena *arena,
 
     U8 backing_error_buffer[1024];
     HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.ok = 1, .place = file_path, .error_buffer = error_buffer};
+    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -230,7 +230,7 @@ static void AnanasLIR_CompileFile(AnanasArena *arena,
         AnanasValueArrayPush(&program, value);
     }
 
-    if (!error_ctx.ok) {
+    if (error_ctx.failed) {
         fprintf(stderr, "Reader error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
         exit(1);
     }
@@ -344,7 +344,7 @@ int main(int argc, char **argv) {
 
         AnanasValue value;
         if (!AnanasReaderNext(&lexer, &reader_table, arena_allocator, &value, &error_ctx)) {
-            if (!error_ctx.ok) {
+            if (error_ctx.failed) {
                 printf("Reader error: " HELIOS_SV_FMT "\n", HELIOS_SV_ARG(error_ctx.error_buffer));
             }
 

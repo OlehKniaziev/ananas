@@ -409,7 +409,7 @@ static void ReturnEnv(AnanasVM *vm, AnanasVM_Env *env) {
 #define VM_CALL_BUILTIN(res, fn, ...) do {                      \
         AnanasBuiltinContext _ctx = VM_BUILTIN_CTX();           \
         res = AnanasBuiltin##fn(&_ctx, __VA_ARGS__);            \
-        if (!_ctx.error->ok) {                                  \
+        if (_ctx.error->failed) {                               \
             VM_BUILTIN_CLEANUP();                               \
             return 0;                                           \
         }                                                       \
@@ -942,7 +942,6 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
 }
 
 B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule mod) {
-    vm->error.ok = 1;
     AnanasVM_RunState rs = {0};
     RunStateInit(&rs, NULL, mod.bytecode, mod.bytecode_count, mod);
     return Run(vm, &rs);

@@ -197,7 +197,7 @@ AnanasList *AnanasBuiltinRead(AnanasBuiltinContext *ctx, AnanasString source) {
         }
     }
 
-    if (!ctx->error->ok) return NULL;
+    if (ctx->error->failed) return NULL;
 
     return result_list;
 }

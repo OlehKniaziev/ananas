@@ -282,7 +282,7 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
 #define CALL_BUILTIN(res, fn, ...) do {                 \
         AnanasBuiltinContext _ctx = BUILTIN_CTX();      \
         res = AnanasBuiltin##fn(&_ctx, __VA_ARGS__);    \
-        if (!_ctx.error->ok) return 0;                  \
+        if (_ctx.error->failed) return 0;               \
     } while (0)
 
 EVAL_DEFINE_BUILTIN(AnanasDoCons) {

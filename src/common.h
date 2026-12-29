@@ -11,13 +11,13 @@ typedef struct {
 } AnanasLocation;
 
 typedef struct {
-    B32 ok;
+    B32 failed;
     HeliosStringView place;
     HeliosStringView error_buffer;
 } AnanasErrorContext;
 
 HELIOS_INLINE void AnanasErrorContextInit(AnanasErrorContext *ctx, U8 *err_buf, UZ err_buf_count) {
-    ctx->ok = 1;
+    memset(ctx, 0, sizeof(*ctx));
     ctx->error_buffer.data = err_buf;
     ctx->error_buffer.count = err_buf_count;
 }

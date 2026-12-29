@@ -63,7 +63,7 @@ HeliosAllocator AnanasArenaToHeliosAllocator(AnanasArena *arena) {
 }
 
 void AnanasErrorContextMessage(AnanasErrorContext *ctx, U32 row, U32 col, const char *fmt, ...) {
-    ctx->ok = 0;
+    ctx->failed = 1;
 
     HeliosAllocator temp_alloc = HeliosGetTempAllocator();
 
