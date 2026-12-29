@@ -48,7 +48,7 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
             continue;
         } else if (cur_char == '\n') {
             ++lexer->row;
-            lexer->col = 1;
+            lexer->col = 0;
             continue;
         } else {
             ++lexer->col;
@@ -62,7 +62,7 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
         token->value.data = lexer->contents->data + lexer->contents->byte_offset;
         token->value.count = 1;
         token->place = lexer->place;
-        token->col = lexer->col;
+        token->col = lexer->col - 1;
         token->row = lexer->row;
         return 1;
     }
@@ -71,14 +71,14 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
         token->value.data = lexer->contents->data + lexer->contents->byte_offset;
         token->value.count = 1;
         token->place = lexer->place;
-        token->col = lexer->col;
+        token->col = lexer->col - 1;
         token->row = lexer->row;
         return 1;
     }
     case '"': {
         token->place = lexer->place;
         token->row = lexer->row;
-        token->col = lexer->col;
+        token->col = lexer->col - 1;
 
         AnanasTokenType token_type = AnanasTokenType_String;
         AnanasDString string_value;
@@ -153,8 +153,9 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
     }
     default: {
         token->place = lexer->place;
-        token->col = lexer->col;
+        token->col = lexer->col - 1;
         token->row = lexer->row;
+
         UZ start = lexer->contents->byte_offset;
 
         if (AnanasIsFirstSymbolChar(cur_char)) {

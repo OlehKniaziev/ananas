@@ -82,6 +82,12 @@ void AnanasReaderTableInit(AnanasReaderTable *table, HeliosAllocator allocator) 
 #undef X
 }
 
+static void SetEOFError(AnanasErrorContext *ctx, AnanasToken token, const char *reason) {
+    AnanasToken eof_token = token;
+    eof_token.col += token.value.count;
+    AnanasErrorContextMessage(ctx, eof_token, "EOF: %s", reason);
+}
+
 B32 AnanasReaderNext(AnanasLexer *lexer,
                      AnanasReaderTable *table,
                      HeliosAllocator allocator,
@@ -118,9 +124,7 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
             AnanasLexer prev_lexer = *lexer;
             HeliosString8Stream prev_contents = *lexer->contents;
             if (!AnanasLexerNext(lexer, allocator, &token)) {
-                AnanasToken eof_token = token;
-                eof_token.col += token.value.count;
-                AnanasErrorContextMessage(error_ctx, eof_token, "EOF while expecting ')'");
+                SetEOFError(error_ctx, token, "expected ')' instead");
                 return 0;
             }
 
@@ -133,7 +137,10 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
 
             AnanasList *list_car = HeliosAlloc(allocator, sizeof(*list_car));
             if (!AnanasReaderNext(lexer, table, allocator, &list_car->car, error_ctx)) {
-                HELIOS_ASSERT(error_ctx->failed);
+                if (!error_ctx->failed) {
+                    SetEOFError(error_ctx, token, "expected ')' instead");
+                }
+
                 return 0;
             }
 
