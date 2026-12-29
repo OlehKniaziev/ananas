@@ -3,8 +3,7 @@
 
 #define ERR_FMT(fmt, ...) do {                          \
         AnanasErrorContextMessage(ctx->error,           \
-                                  ctx->where.row,       \
-                                  ctx->where.col,       \
+                                  ctx->where,           \
                                   fmt,                  \
                                   __VA_ARGS__);         \
     } while (0)
@@ -174,8 +173,9 @@ AnanasList *AnanasBuiltinRead(AnanasBuiltinContext *ctx, AnanasString source) {
     HeliosString8Stream source_stream = {0};
     HeliosString8StreamInit(&source_stream, source.data, source.count);
 
+    HeliosStringView read_place = HELIOS_SV_LIT("<read>");
     AnanasLexer lexer = {0};
-    AnanasLexerInit(&lexer, &source_stream);
+    AnanasLexerInit(&lexer, &source_stream, read_place);
 
     AnanasReaderTable reader_table = {0};
     AnanasReaderTableInit(&reader_table, ctx->alloc);

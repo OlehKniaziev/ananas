@@ -62,24 +62,41 @@ HeliosAllocator AnanasArenaToHeliosAllocator(AnanasArena *arena) {
     };
 }
 
-void AnanasErrorContextMessage(AnanasErrorContext *ctx, U32 row, U32 col, const char *fmt, ...) {
+HeliosStringView AnanasFormat(HeliosAllocator allocator, const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    UZ bytes_needed = vsnprintf(NULL, 0, fmt, args);
+    va_end(args);
+
+    U8 *buffer = HeliosAlloc(allocator, bytes_needed + 1);
+    va_start(args, fmt);
+    vsprintf((char *)buffer, fmt, args);
+    va_end(args);
+
+    return (HeliosStringView){.data = buffer, .count = bytes_needed};
+}
+
+void AnanasErrorContextMessage(AnanasErrorContext *ctx, AnanasToken where, const char *fmt, ...) {
     ctx->failed = 1;
 
     HeliosAllocator temp_alloc = HeliosGetTempAllocator();
 
-    UZ fmt_buffer_count = strlen(fmt) + ctx->place.count + 50;
-    U8 *fmt_buffer = HeliosAlloc(temp_alloc, fmt_buffer_count + 1);
-    snprintf((char *)fmt_buffer,
-             fmt_buffer_count,
-             HELIOS_SV_FMT ":%u:%u: %s",
-             HELIOS_SV_ARG(ctx->place),
-             row,
-             col,
-             fmt);
+    HeliosStringView place = where.place;
+    if (place.count == 0) {
+        place = HELIOS_SV_LIT("<unknown>");
+    }
+
+    HeliosStringView format = AnanasFormat(temp_alloc,
+                                           HELIOS_SV_FMT ":%u:%u: %s",
+                                           HELIOS_SV_ARG(place),
+                                           where.row,
+                                           where.col,
+                                           fmt);
 
     va_list args;
     va_start(args, fmt);
-    vsnprintf((char *)ctx->error_buffer.data, ctx->error_buffer.count, (const char *)fmt_buffer, args);
+    // NOTE(oleh): It's safe to pass the format.data field here, as we know it's always null-terminated.
+    vsnprintf((char *)ctx->error_buffer.data, ctx->error_buffer.count, (const char *)format.data, args);
     va_end(args);
 }
 

@@ -12,7 +12,6 @@ typedef struct {
 
 typedef struct {
     B32 failed;
-    HeliosStringView place;
     HeliosStringView error_buffer;
 } AnanasErrorContext;
 
@@ -24,7 +23,7 @@ HELIOS_INLINE void AnanasErrorContextInit(AnanasErrorContext *ctx, U8 *err_buf, 
 
 ERMIS_DECL_ARRAY(U8, AnanasDString)
 
-void AnanasErrorContextMessage(AnanasErrorContext *ctx, U32 row, U32 col, const char *fmt, ...) __attribute__((format(printf, 4, 5)));
+void AnanasErrorContextMessage(AnanasErrorContext *ctx, AnanasToken where, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
 
 typedef struct {
     U8 *data;
@@ -37,6 +36,8 @@ void AnanasArenaInit(AnanasArena *arena, UZ capacity);
 void *AnanasArenaPush(AnanasArena *arena, UZ count);
 
 HeliosAllocator AnanasArenaToHeliosAllocator(AnanasArena *arena);
+
+HeliosStringView AnanasFormat(HeliosAllocator allocator, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
 #define ANANAS_ARENA_PUSH_ZERO(arena, size) (memset(AnanasArenaPush((arena), (size)), 0, (size)))
 #define ANANAS_ARENA_STRUCT_ZERO(arena, type) ((type *)ANANAS_ARENA_PUSH_ZERO(arena, sizeof(type)))

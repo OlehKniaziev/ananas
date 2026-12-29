@@ -22,17 +22,19 @@ ANANAS_ENUM_TOKEN_TYPES
 typedef struct {
     AnanasTokenType type;
     HeliosStringView value;
+    HeliosStringView place;
     U32 row;
     U32 col;
 } AnanasToken;
 
 typedef struct {
     HeliosString8Stream *contents;
+    HeliosStringView place;
     U32 row;
     U32 col;
 } AnanasLexer;
 
-void AnanasLexerInit(AnanasLexer *lexer, HeliosString8Stream *contents);
+void AnanasLexerInit(AnanasLexer *lexer, HeliosString8Stream *contents, HeliosStringView place);
 
 B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *token);
 

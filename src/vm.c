@@ -379,7 +379,8 @@ static void ReturnEnv(AnanasVM *vm, AnanasVM_Env *env) {
     } while (0)
 
 #define VM_BUILTIN_BAIL_FMT(fmt, ...) do {                      \
-        AnanasErrorContextMessage(&vm->error, 0, 0, fmt, __VA_ARGS__); \
+        AnanasToken _zero_token = {0};                          \
+        AnanasErrorContextMessage(&vm->error, _zero_token, fmt, __VA_ARGS__); \
         VM_BUILTIN_CLEANUP();                                   \
         return 0;                                               \
     } while (0)
@@ -986,5 +987,4 @@ void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator) {
     AnanasArenaInit(&vm->scratch, 16 * 1024 * 1024);
     memset(vm->error_buf, 0, sizeof(vm->error_buf));
     AnanasErrorContextInit(&vm->error, vm->error_buf, sizeof(vm->error_buf));
-    vm->error.place = HELIOS_SV_LIT("<vm>");
 }

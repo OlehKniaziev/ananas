@@ -19,11 +19,11 @@ static void AnanasEvalFile(HeliosAllocator allocator, HeliosStringView file_path
     HeliosString8StreamInit(&source, file_contents.data, file_contents.count);
 
     AnanasLexer lexer;
-    AnanasLexerInit(&lexer, &source);
+    AnanasLexerInit(&lexer, &source, file_path);
 
-    U8 backing_error_buffer[1024];
-    HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
+    U8 backing_error_buffer[1024] = {0};
+    AnanasErrorContext error_ctx = {0};
+    AnanasErrorContextInit(&error_ctx, backing_error_buffer, sizeof(backing_error_buffer));
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -62,11 +62,11 @@ void AnanasSON_CompileFile(AnanasArena *arena, HeliosStringView file_path) {
     HeliosString8StreamInit(&source, file_contents.data, file_contents.count);
 
     AnanasLexer lexer;
-    AnanasLexerInit(&lexer, &source);
+    AnanasLexerInit(&lexer, &source, file_path);
 
-    U8 backing_error_buffer[1024];
-    HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
+    U8 backing_error_buffer[1024] = {0};
+    AnanasErrorContext error_ctx = {0};
+    AnanasErrorContextInit(&error_ctx, backing_error_buffer, sizeof(backing_error_buffer));
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -214,11 +214,11 @@ static void AnanasLIR_CompileFile(AnanasArena *arena,
     HeliosString8StreamInit(&source, file_contents.data, file_contents.count);
 
     AnanasLexer lexer;
-    AnanasLexerInit(&lexer, &source);
+    AnanasLexerInit(&lexer, &source, file_path);
 
-    U8 backing_error_buffer[1024];
-    HeliosStringView error_buffer = {.data = backing_error_buffer, .count = sizeof(backing_error_buffer)};
-    AnanasErrorContext error_ctx = {.place = file_path, .error_buffer = error_buffer};
+    U8 backing_error_buffer[1024] = {0};
+    AnanasErrorContext error_ctx = {0};
+    AnanasErrorContextInit(&error_ctx, backing_error_buffer, sizeof(backing_error_buffer));
 
     AnanasReaderTable reader_table;
     AnanasReaderTableInit(&reader_table, allocator);
@@ -339,8 +339,9 @@ int main(int argc, char **argv) {
         HeliosString8Stream source;
         HeliosString8StreamInit(&source, (U8 *)line.data, line.count);
 
+        HeliosStringView repl_place = HELIOS_SV_LIT("<repl>");
         AnanasLexer lexer;
-        AnanasLexerInit(&lexer, &source);
+        AnanasLexerInit(&lexer, &source, repl_place);
 
         AnanasValue value;
         if (!AnanasReaderNext(&lexer, &reader_table, arena_allocator, &value, &error_ctx)) {

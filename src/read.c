@@ -21,12 +21,14 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasQuoteMacro) {
 
     AnanasList *results_list = HeliosAlloc(arena, sizeof(*results_list));
     results_list->car.type = AnanasValueType_Symbol;
+    results_list->car.token = where;
     results_list->car.u.symbol = HELIOS_SV_LIT("quote");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
     results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = results_list;
     return 1;
 }
@@ -36,12 +38,14 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasUnquoteMacro) {
 
     AnanasList *results_list = HeliosAlloc(arena, sizeof(*results_list));
     results_list->car.type = AnanasValueType_Symbol;
+    results_list->car.token = where;
     results_list->car.u.symbol = HELIOS_SV_LIT("unquote");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
     results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = results_list;
     return 1;
 }
@@ -51,12 +55,14 @@ ANANAS_DECLARE_NATIVE_MACRO(AnanasUnquoteSpliceMacro) {
 
     AnanasList *results_list = HeliosAlloc(arena, sizeof(*results_list));
     results_list->car.type = AnanasValueType_Symbol;
+    results_list->car.token = where;
     results_list->car.u.symbol = HELIOS_SV_LIT("unquote-splice");
 
     results_list->cdr = HeliosAlloc(arena, sizeof(*results_list->cdr));
     results_list->cdr->car = args->car;
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = results_list;
     return 1;
 }
@@ -112,7 +118,9 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
             AnanasLexer prev_lexer = *lexer;
             HeliosString8Stream prev_contents = *lexer->contents;
             if (!AnanasLexerNext(lexer, allocator, &token)) {
-                AnanasErrorContextMessage(error_ctx, token.row, token.col + token.value.count, "EOF while expecting ')'");
+                AnanasToken eof_token = token;
+                eof_token.col += token.value.count;
+                AnanasErrorContextMessage(error_ctx, eof_token, "EOF while expecting ')'");
                 return 0;
             }
 
@@ -148,8 +156,7 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
 
         if (!AnanasReaderMacroTableFind(&table->reader_macros, token.value, &reader_macro)) {
             AnanasErrorContextMessage(error_ctx,
-                                      token.row,
-                                      token.col,
+                                      token,
                                       "undefined reader macro '" HELIOS_SV_FMT "'",
                                       HELIOS_SV_ARG(token.value));
             return 0;
@@ -168,7 +175,7 @@ B32 AnanasReaderNext(AnanasLexer *lexer,
     }
     default: {
         const char *token_type_str = token_type_str_table[token.type];
-        AnanasErrorContextMessage(error_ctx, token.row, token.col, "unexpected token '%s'", token_type_str);
+        AnanasErrorContextMessage(error_ctx, token, "unexpected token '%s'", token_type_str);
         return 0;
     }
     }

@@ -109,8 +109,7 @@ static B32 AnanasEvalFunctionWithArgumentList(AnanasFunction *function,
 
         if (args_count < expected_args_count) {
             AnanasErrorContextMessage(error_ctx,
-                                      where.row,
-                                      where.col,
+                                      where,
                                       "not enough arguments for function call: expected at least %zu, got %zu instead",
                                       expected_args_count,
                                       args_count);
@@ -149,8 +148,7 @@ static B32 AnanasEvalFunctionWithArgumentList(AnanasFunction *function,
         while (args_list != NULL) {
             if (arguments_count >= user_function.params.count) {
                 AnanasErrorContextMessage(error_ctx,
-                                          where.row,
-                                          where.col,
+                                          where,
                                           "too many arguments: expected %zu, got %zu",
                                           user_function.params.count,
                                           arguments_count + 1);
@@ -169,8 +167,7 @@ static B32 AnanasEvalFunctionWithArgumentList(AnanasFunction *function,
 
         if (arguments_count != user_function.params.count) {
             AnanasErrorContextMessage(error_ctx,
-                                      where.row,
-                                      where.col,
+                                      where,
                                       "not enough arguments: expected %zu, got %zu",
                                       user_function.params.count,
                                       arguments_count);
@@ -224,8 +221,7 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
 
         if (args_count < expected_args_count) {
             AnanasErrorContextMessage(error_ctx,
-                                      where.row,
-                                      where.col,
+                                      where,
                                       "not enough arguments for macro call: expected at least %zu, got %zu instead",
                                       expected_args_count,
                                       args_count);
@@ -242,8 +238,7 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
         while (args_list != NULL) {
             if (args_count >= user_macro.params.count) {
                 AnanasErrorContextMessage(error_ctx,
-                                          where.row,
-                                          where.col,
+                                          where,
                                           "too many arguments for macro call: expected %zu, got %zu instead",
                                           user_macro.params.count,
                                           args_count + 1);
@@ -259,8 +254,7 @@ B32 AnanasEvalMacroWithArgumentList(AnanasMacro *macro,
 
         if (args_count != user_macro.params.count) {
             AnanasErrorContextMessage(error_ctx,
-                                      where.row,
-                                      where.col,
+                                      where,
                                       "Not enough arguments for macro call: expected '%zu', got %zu instead",
                                       user_macro.params.count,
                                       args_count);
@@ -297,6 +291,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoCons) {
     CALL_BUILTIN(list, Cons, car, cdr);
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = list;
 
     return 1;
@@ -309,6 +304,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoList) {
     CALL_BUILTIN(list, List, args);
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = list;
     return 1;
 }
@@ -336,6 +332,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoCdr) {
     CALL_BUILTIN(cdr, Cdr, list_arg.u.list);
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = cdr;
     return 1;
 }
@@ -349,6 +346,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoReadFile) {
     CALL_BUILTIN(contents, ReadFile, file_name_arg.u.string);
 
     result->type = AnanasValueType_String;
+    result->token = where;
     result->u.string = contents;
     return 1;
 }
@@ -363,6 +361,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoStringSplit) {
     CALL_BUILTIN(parts, StringSplit, string_arg.u.string, separator_arg.u.string);
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = parts;
     return 1;
 }
@@ -374,6 +373,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoConcat) {
     CALL_BUILTIN(str, Concat, args);
 
     result->type = AnanasValueType_String;
+    result->token = where;
     result->u.string = str;
     return 1;
 }
@@ -385,6 +385,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoConcatSyms) {
     CALL_BUILTIN(sym, ConcatSyms, args);
 
     result->type = AnanasValueType_Symbol;
+    result->token = where;
     result->u.symbol = sym;
     return 1;
 }
@@ -413,6 +414,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoSubstring) {
     CALL_BUILTIN(substring, Substring, string, start, count);
 
     result->type = AnanasValueType_String;
+    result->token = where;
     result->u.string = substring;
     return 1;
 }
@@ -450,6 +452,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoRead) {
     CALL_BUILTIN(forms, Read, source_arg.u.string);
 
     result->type = AnanasValueType_List;
+    result->token = where;
     result->u.list = forms;
     return 1;
 }
@@ -465,6 +468,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoEqual) {
     AnanasBool equal = AnanasBuiltinEqual(lhs, rhs);
 
     result->type = AnanasValueType_Bool;
+    result->token = where;
     result->u.boolean = equal;
     return 1;
 }
@@ -479,6 +483,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoType) {
     AnanasSymbol type = AnanasBuiltinType(arg);
 
     result->type = AnanasValueType_Symbol;
+    result->token = where;
     result->u.symbol = type;
     return 1;
 }
@@ -495,6 +500,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoPlus) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
+    result->token = where;
     result->u.integer = AnanasBuiltinPlus(lhs, rhs);
     return 1;
 }
@@ -511,6 +517,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoMinus) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
+    result->token = where;
     result->u.integer = AnanasBuiltinMinus(lhs, rhs);
     return 1;
 }
@@ -527,6 +534,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoStar) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
+    result->token = where;
     result->u.integer = AnanasBuiltinStar(lhs, rhs);
     return 1;
 }
@@ -543,6 +551,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoRem) {
     S64 rhs = rhs_arg.u.integer;
 
     result->type = AnanasValueType_Int;
+    result->token = where;
     result->u.integer = AnanasBuiltinRem(lhs, rhs);
     return 1;
 }
@@ -556,6 +565,7 @@ EVAL_DEFINE_BUILTIN(AnanasDoToString) {
     CALL_BUILTIN(s, ToString, arg);
 
     result->type = AnanasValueType_String;
+    result->token = where;
     result->u.string = s;
     return 1;
 }
@@ -587,8 +597,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         AnanasValue *symbol_value = AnanasEnvLookup(env, value.u.symbol);
         if (symbol_value == NULL) {
             AnanasErrorContextMessage(error_ctx,
-                                      value.token.row,
-                                      value.token.col,
+                                      value.token,
                                       "unbound symbol '" HELIOS_SV_FMT "'",
                                       HELIOS_SV_ARG(value.u.symbol));
             return 0;
@@ -601,8 +610,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         AnanasList *list = value.u.list;
         if (list == NULL) {
             AnanasErrorContextMessage(error_ctx,
-                                      value.token.row,
-                                      value.token.col,
+                                      value.token,
                                       "Cannot evaluate a nil list");
             return 0;
         }
@@ -613,8 +621,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             if (function_value.type != AnanasValueType_Function) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "List's car does not evaluate to a function");
                 return 0;
             }
@@ -634,12 +641,12 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         if (HeliosStringViewEqualCStr(sym_name, "var")) {
             AnanasList *var_name_cons = list->cdr;
             if (var_name_cons == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'var' should have a variable name");
+                AnanasErrorContextMessage(error_ctx, value.token, "'var' should have a variable name");
                 return 0;
             }
 
             if (var_name_cons->car.type != AnanasValueType_Symbol) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'var' name should be a symbol");
+                AnanasErrorContextMessage(error_ctx, value.token, "'var' name should be a symbol");
                 return 0;
             }
 
@@ -647,7 +654,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             AnanasList *var_value_cons = var_name_cons->cdr;
             if (var_value_cons == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'var' should have a variable value");
+                AnanasErrorContextMessage(error_ctx, value.token, "'var' should have a variable value");
                 return 0;
             }
 
@@ -662,22 +669,22 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "set")) {
             AnanasList *args_list = list->cdr;
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no arguments passed to 'set'");
+                AnanasErrorContextMessage(error_ctx, value.token, "no arguments passed to 'set'");
                 return 0;
             }
 
             if (args_list->cdr == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no variable value passed to 'set'");
+                AnanasErrorContextMessage(error_ctx, value.token, "no variable value passed to 'set'");
                 return 0;
             }
 
             AnanasValue variable_name_value = args_list->car;
             if (variable_name_value.type != AnanasValueType_Symbol) {
+                char *type_name = AnanasTypeName(variable_name_value.type);
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "'set' form expects the first argument to by a symbol, got %s instead",
-                                          AnanasTypeName(variable_name_value.type));
+                                          type_name);
                 return 0;
             }
 
@@ -686,8 +693,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             AnanasValue *variable_value = AnanasEnvLookup(env, variable_name);
             if (variable_value == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "symbol '" HELIOS_SV_FMT "' is not bound in this scope",
                                           HELIOS_SV_ARG(variable_name));
                 return 0;
@@ -705,12 +711,12 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             AnanasList *args_list = list->cdr;
 
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no arguments passed to 'if'");
+                AnanasErrorContextMessage(error_ctx, value.token, "no arguments passed to 'if'");
                 return 0;
             }
 
             if (args_list->cdr == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'if' form requires at least two arguments");
+                AnanasErrorContextMessage(error_ctx, value.token, "'if' form requires at least two arguments");
                 return 0;
             }
 
@@ -738,12 +744,12 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "lambda")) {
             AnanasList *lambda_params_cons = list->cdr;
             if (lambda_params_cons == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'lambda' should have an arg list");
+                AnanasErrorContextMessage(error_ctx, value.token, "'lambda' should have an arg list");
                 return 0;
             }
 
             if (lambda_params_cons->car.type != AnanasValueType_List) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'lambda' params should be a list");
+                AnanasErrorContextMessage(error_ctx, value.token, "'lambda' params should be a list");
                 return 0;
             }
 
@@ -751,7 +757,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             AnanasList *lambda_body = lambda_params_cons->cdr;
             if (lambda_body == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'lambda' should have a body");
+                AnanasErrorContextMessage(error_ctx, value.token, "'lambda' should have a body");
                 return 0;
             }
 
@@ -769,6 +775,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             function->u.user = lambda;
 
             result->type = AnanasValueType_Function;
+            result->token = value.token;
             result->u.function = function;
 
             return 1;
@@ -827,16 +834,14 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             AnanasList *args_list = list->cdr;
             if (args_list == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "no bindings list passed to 'let' form");
                 return 0;
             }
 
             if (args_list->cdr == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "no expressions to evaluate passed to 'let' form");
                 return 0;
             }
@@ -844,8 +849,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             AnanasValue bindings_value = args_list->car;
             if (bindings_value.type != AnanasValueType_List) {
                 AnanasErrorContextMessage(error_ctx,
-                                          bindings_value.token.row,
-                                          bindings_value.token.col,
+                                          bindings_value.token,
                                           "first argument to the 'let' form is not a list");
                 return 0;
             }
@@ -857,35 +861,32 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             while (bindings_list != NULL) {
                 AnanasValue binding_pair_as_value = bindings_list->car;
                 if (binding_pair_as_value.type != AnanasValueType_List) {
+                    char *type_name = AnanasTypeName(binding_pair_as_value.type);
                     AnanasErrorContextMessage(error_ctx,
-                                              binding_pair_as_value.token.row,
-                                              binding_pair_as_value.token.col,
+                                              binding_pair_as_value.token,
                                               "expected a list, got a value of type '%s' instead",
-                                              AnanasTypeName(binding_pair_as_value.type));
+                                              type_name);
                     return 0;
                 }
 
                 AnanasList *binding_pair = binding_pair_as_value.u.list;
                 if (binding_pair == NULL) {
                     AnanasErrorContextMessage(error_ctx,
-                                              binding_pair_as_value.token.row,
-                                              binding_pair_as_value.token.col,
+                                              binding_pair_as_value.token,
                                               "cannot use an empty list as a binding pair");
                     return 0;
                 }
 
                 if (binding_pair->cdr == NULL) {
                     AnanasErrorContextMessage(error_ctx,
-                                              binding_pair_as_value.token.row,
-                                              binding_pair_as_value.token.col,
+                                              binding_pair_as_value.token,
                                               "missing a binding value in a binding pair");
                     return 0;
                 }
 
                 if (binding_pair->cdr->cdr != NULL) {
                     AnanasErrorContextMessage(error_ctx,
-                                              binding_pair_as_value.token.row,
-                                              binding_pair_as_value.token.col,
+                                              binding_pair_as_value.token,
                                               "a binding pair is expected to have exactly 2 elements");
                     return 0;
                 }
@@ -893,8 +894,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
                 AnanasValue binding_pair_name_value = binding_pair->car;
                 if (binding_pair_name_value.type != AnanasValueType_Symbol) {
                     AnanasErrorContextMessage(error_ctx,
-                                              binding_pair_name_value.token.row,
-                                              binding_pair_name_value.token.col,
+                                              binding_pair_name_value.token,
                                               "a name in a binding pair should be a symbol");
                     return 0;
                 }
@@ -915,12 +915,12 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "quote")) {
             AnanasList *args_list = list->cdr;
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no argument passed to 'quote' form");
+                AnanasErrorContextMessage(error_ctx, value.token, "no argument passed to 'quote' form");
                 return 0;
             }
 
             if (args_list->cdr != NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'quote' form expects exactly one argument");
+                AnanasErrorContextMessage(error_ctx, value.token, "'quote' form expects exactly one argument");
                 return 0;
             }
 
@@ -933,6 +933,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
                 *result = unquote_args->car;
             } else {
                 result->type = AnanasValueType_List;
+                result->token = value.token;
                 result->u.list = unquote_args;
             }
 
@@ -940,12 +941,12 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "unquote")) {
             AnanasList *args_list = list->cdr;
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no argument passed to 'unquote' form");
+                AnanasErrorContextMessage(error_ctx, value.token, "no argument passed to 'unquote' form");
                 return 0;
             }
 
             if (args_list->cdr != NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'unquote' form expects exactly one argument");
+                AnanasErrorContextMessage(error_ctx, value.token, "'unquote' form expects exactly one argument");
                 return 0;
             }
 
@@ -954,13 +955,13 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "macro")) {
             AnanasList *args_list = list->cdr;
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no name passed to 'macro' form");
+                AnanasErrorContextMessage(error_ctx, value.token, "no name passed to 'macro' form");
                 return 0;
             }
 
             AnanasValue macro_name_value = args_list->car;
             if (macro_name_value.type != AnanasValueType_Symbol) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'macro' name should be a symbol");
+                AnanasErrorContextMessage(error_ctx, value.token, "'macro' name should be a symbol");
                 return 0;
             }
 
@@ -968,13 +969,13 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             args_list = args_list->cdr;
             if (args_list == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no arguments passed to 'macro' form");
+                AnanasErrorContextMessage(error_ctx, value.token, "no arguments passed to 'macro' form");
                 return 0;
             }
 
             AnanasValue macro_args_value = args_list->car;
             if (macro_args_value.type != AnanasValueType_List) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "'macro' form arguments should be a list");
+                AnanasErrorContextMessage(error_ctx, value.token, "'macro' form arguments should be a list");
                 return 0;
             }
 
@@ -995,6 +996,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             AnanasValue macro_value = {
                 .type = AnanasValueType_Macro,
+                .token = value.token,
                 .u = {
                     .macro = macro,
                 },
@@ -1006,7 +1008,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
         } else if (HeliosStringViewEqualCStr(sym_name, "macroexpand")) {
             AnanasList *args = list->cdr;
             if (args == NULL) {
-                AnanasErrorContextMessage(error_ctx, value.token.row, value.token.col, "no argument passed to 'macroexpand' form");
+                AnanasErrorContextMessage(error_ctx, value.token, "no argument passed to 'macroexpand' form");
                 return 0;
             }
 
@@ -1014,11 +1016,11 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             if (!AnanasEval(args->car, arena, env, &macro_list_value, error_ctx)) return 0;
 
             if (macro_list_value.type != AnanasValueType_List) {
+                char *type_name = AnanasTypeName(macro_list_value.type);
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "'macroexpand' form expects a list as it's argument, but got %s instead",
-                                          AnanasTypeName(macro_list_value.type));
+                                          type_name);
                 return 0;
             }
 
@@ -1026,8 +1028,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             if (macro_list == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "cannot call 'macroexpand' with an empty list");
                 return 0;
             }
@@ -1036,11 +1037,11 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             if (!AnanasEval(macro_list->car, arena, env, &macro_value, error_ctx)) return 0;
 
             if (macro_value.type != AnanasValueType_Macro) {
+                char *type_name = AnanasTypeName(args->car.type);
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "'macroexpand' form expects the car of the list argument to be a macro, but it is of type %s",
-                                          AnanasTypeName(args->car.type));
+                                          type_name);
                 return 0;
             }
 
@@ -1057,8 +1058,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
 
             if (apply_args == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "no arguments passed to 'apply'");
                 return 0;
             }
@@ -1068,11 +1068,11 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             if (!AnanasEval(fn_arg_value, arena, env, &fn_arg, error_ctx)) return 0;
 
             if (fn_arg.type != AnanasValueType_Function) {
+                char *type_name = AnanasTypeName(fn_arg.type);
                 AnanasErrorContextMessage(error_ctx,
-                                          value.token.row,
-                                          value.token.col,
+                                          value.token,
                                           "expected the argument at position 0 to be of type function, got a value of type %s instead",
-                                          AnanasTypeName(fn_arg.type));
+                                          type_name);
                 return 0;
             }
 
@@ -1107,11 +1107,11 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
                 if (!AnanasEval(last_arg_value, arena, env, &last_arg, error_ctx)) return 0;
 
                 if (last_arg.type != AnanasValueType_List) {
+                    char *type_name = AnanasTypeName(last_arg.type);
                     AnanasErrorContextMessage(error_ctx,
-                                              value.token.row,
-                                              value.token.col,
+                                              value.token,
                                               "expected the last argument passed to 'apply' to be of type list, got a value of type %s instead",
-                                           AnanasTypeName(last_arg.type));
+                                              type_name);
                     return 0;
                 }
 
@@ -1136,8 +1136,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             if (callable_value == NULL) {
                 AnanasToken token = list->car.token;
                 AnanasErrorContextMessage(error_ctx,
-                                          token.row,
-                                          token.col,
+                                          token,
                                           "unbound symbol '" HELIOS_SV_FMT "'",
                                           HELIOS_SV_ARG(sym_name));
                 return 0;
@@ -1166,8 +1165,7 @@ B32 AnanasEval(AnanasValue value, HeliosAllocator arena, AnanasEnv *env, AnanasV
             } else {
                 AnanasToken token = list->car.token;
                 AnanasErrorContextMessage(error_ctx,
-                                          token.row,
-                                          token.col,
+                                          token,
                                           "value of symbol '" HELIOS_SV_FMT "' is not callable",
                                           HELIOS_SV_ARG(sym_name));
                 return 0;

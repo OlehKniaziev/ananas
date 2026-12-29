@@ -61,6 +61,7 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
         token->type = AnanasTokenType_LeftParen;
         token->value.data = lexer->contents->data + lexer->contents->byte_offset;
         token->value.count = 1;
+        token->place = lexer->place;
         token->col = lexer->col;
         token->row = lexer->row;
         return 1;
@@ -69,11 +70,13 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
         token->type = AnanasTokenType_RightParen;
         token->value.data = lexer->contents->data + lexer->contents->byte_offset;
         token->value.count = 1;
+        token->place = lexer->place;
         token->col = lexer->col;
         token->row = lexer->row;
         return 1;
     }
     case '"': {
+        token->place = lexer->place;
         token->row = lexer->row;
         token->col = lexer->col;
 
@@ -149,6 +152,7 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
         return 0;
     }
     default: {
+        token->place = lexer->place;
         token->col = lexer->col;
         token->row = lexer->row;
         UZ start = lexer->contents->byte_offset;
@@ -179,8 +183,9 @@ B32 AnanasLexerNext(AnanasLexer *lexer, HeliosAllocator allocator, AnanasToken *
     }
 }
 
-void AnanasLexerInit(AnanasLexer *lexer, HeliosString8Stream *contents) {
+void AnanasLexerInit(AnanasLexer *lexer, HeliosString8Stream *contents, HeliosStringView place) {
     lexer->contents = contents;
+    lexer->place = place;
     lexer->col = 0;
     lexer->row = 1;
 }

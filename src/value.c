@@ -17,7 +17,7 @@ B32 AnanasParseParamsFromList(HeliosAllocator arena_allocator,
     while (params_list != NULL) {
         AnanasValue param_value = params_list->car;
         if (param_value.type != AnanasValueType_Symbol) {
-            AnanasErrorContextMessage(error_ctx, param_value.token.row, param_value.token.col, "expected a symbol as a parameter name");
+            AnanasErrorContextMessage(error_ctx, param_value.token, "expected a symbol as a parameter name");
             return 0;
         }
 
@@ -26,16 +26,14 @@ B32 AnanasParseParamsFromList(HeliosAllocator arena_allocator,
         if (HeliosStringViewEqualCStr(param, ".")) {
             if (params_list->cdr == NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_value.token.row,
-                                          param_value.token.col,
+                                          param_value.token,
                                           "expected a param name after '.'");
                 return 0;
             }
 
             if (params_list->cdr->cdr != NULL) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_value.token.row,
-                                          param_value.token.col,
+                                          param_value.token,
                                           "expected only one parameter name after '.'");
                 return 0;
             }
@@ -43,8 +41,7 @@ B32 AnanasParseParamsFromList(HeliosAllocator arena_allocator,
             param_value = params_list->cdr->car;
             if (param_value.type != AnanasValueType_Symbol) {
                 AnanasErrorContextMessage(error_ctx,
-                                          param_value.token.row,
-                                          param_value.token.col,
+                                          param_value.token,
                                           "expected a symbol as a parameter name");
                 return 0;
             }
@@ -90,12 +87,12 @@ B32 AnanasUnquoteForm(AnanasList *args,
         if (HeliosStringViewEqualCStr(car_symbol, "unquote")) {
             AnanasList *unquote_args = arg_list->cdr;
             if (unquote_args == NULL) {
-                AnanasErrorContextMessage(error_ctx, car.token.row, car.token.col, "no argument passed to 'unquote' form");
+                AnanasErrorContextMessage(error_ctx, car.token, "no argument passed to 'unquote' form");
                 return 0;
             }
 
             if (unquote_args->cdr != NULL) {
-                AnanasErrorContextMessage(error_ctx, car.token.row, car.token.col, "'unquote' expects exactly 1 argument");
+                AnanasErrorContextMessage(error_ctx, car.token, "'unquote' expects exactly 1 argument");
                 return 0;
             }
 
@@ -107,12 +104,12 @@ B32 AnanasUnquoteForm(AnanasList *args,
         } else if (HeliosStringViewEqualCStr(car_symbol, "unquote-splice")) {
             AnanasList *unquote_args = arg_list->cdr;
             if (unquote_args == NULL) {
-                AnanasErrorContextMessage(error_ctx, car.token.row, car.token.col, "no argument passed to 'unquote-splice' form");
+                AnanasErrorContextMessage(error_ctx, car.token, "no argument passed to 'unquote-splice' form");
                 return 0;
             }
 
             if (unquote_args->cdr != NULL) {
-                AnanasErrorContextMessage(error_ctx, car.token.row, car.token.col, "'unquote-splice' expects exactly 1 argument");
+                AnanasErrorContextMessage(error_ctx, car.token, "'unquote-splice' expects exactly 1 argument");
                 return 0;
             }
 
@@ -152,6 +149,7 @@ AnanasList *AnanasListCopy(HeliosAllocator arena, AnanasList *list, B32 deep) {
         if (deep && list->car.type == AnanasValueType_List) {
             AnanasList *list_to_copy = list->car.u.list;
             l->car.type = AnanasValueType_List;
+            l->car.token = list->car.token;
             l->car.u.list = AnanasListCopy(arena, list_to_copy, deep);
         } else {
             l->car = list->car;

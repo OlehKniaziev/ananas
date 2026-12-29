@@ -99,8 +99,7 @@ ERMIS_DECL_ARRAY(AnanasValue, AnanasValueArray)
 
 #define ANANAS_NATIVE_BAIL_FMT(fmt, ...) do {   \
         AnanasErrorContextMessage(error_ctx,    \
-                                  where.row,    \
-                                  where.col,    \
+                                  where,        \
                                   fmt,          \
                                   __VA_ARGS__); \
         return 0;                               \
@@ -108,8 +107,7 @@ ERMIS_DECL_ARRAY(AnanasValue, AnanasValueArray)
 
 #define ANANAS_NATIVE_BAIL(msg)  do {           \
         AnanasErrorContextMessage(error_ctx,    \
-                                  where.row,    \
-                                  where.col,    \
+                                  where,        \
                                   msg);         \
         return 0;                               \
     } while (0)
