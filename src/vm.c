@@ -801,20 +801,26 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
         }
         case AnanasLIR_Op_Const: {
             AnanasLIR_OpConst *cop = (AnanasLIR_OpConst *)op;
-            switch (cop->value.type) {
-            case AnanasValueType_Int:
-            case AnanasValueType_Bool:
-            case AnanasValueType_String:
-            case AnanasValueType_Symbol:
-            case AnanasValueType_List: {
-                AnanasVM_Value val = AnanasValueToVMValue(vm, cop->value);
-                Push(vm, val);
-                break;
+
+            AnanasVM_Value const_val = 0;
+
+            switch (cop->kind) {
+            case AnanasLIR_ConstKind_Int: {
+                const_val = FROM_INT(cop->x);
+            } break;
+            case AnanasLIR_ConstKind_Bool: {
+                const_val = FROM_BOOL(cop->x);
+            } break;
+            case AnanasLIR_ConstKind_String: {
+                AnanasString string = {0};
+                B32 found = AnanasLIR_StringPoolGet(rs->mod.string_pool, cop->x, &string);
+                HELIOS_ASSERT(found);
+
+                const_val = MakeStringEntity(vm, string);
+            } break;
             }
-            case AnanasValueType_Function:
-            case AnanasValueType_Macro:
-                HELIOS_UNREACHABLE();
-            }
+
+            Push(vm, const_val);
 
             rs->ip += sizeof(*cop);
             break;

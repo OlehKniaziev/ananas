@@ -1,5 +1,29 @@
 #include "lir.h"
 
+const char *AnanasLIR_OpName(AnanasLIR_Op op) {
+    switch (op) {
+#define X(op) case AnanasLIR_Op_##op: return #op;
+        ANANAS_LIR_ENUM_OPS
+#undef X
+            }
+
+    HELIOS_UNREACHABLE();
+}
+
+static void StringPoolInit(HeliosAllocator alloc, AnanasLIR_StringPool *pool) {
+    AnanasLIR_StringPoolMapInit(&pool->set, alloc, ERMIS_HASHSET_DEFAULT_CAP);
+    AnanasLIR_StringPoolDataInit(&pool->data, alloc, pool->set.capacity);
+}
+
+void AnanasLIR_CompilerContextInit(AnanasLIR_CompilerContext *ctx,
+                                   HeliosAllocator arena,
+                                   AnanasArena *temp) {
+    memset(ctx, 0, sizeof(*ctx));
+    ctx->arena = arena;
+    ctx->temp = temp;
+    StringPoolInit(arena, &ctx->string_pool);
+}
+
 static void AppendOp(AnanasLIR_CompilerContext *ctx, void *op, UZ op_size) {
     UZ avail = ctx->bytecode.capacity - ctx->bytecode.count;
     if (avail < op_size) {
@@ -12,13 +36,13 @@ static void AppendOp(AnanasLIR_CompilerContext *ctx, void *op, UZ op_size) {
     ctx->bytecode.count += op_size;
 }
 
-#define APPEND_OP(op) do { \
-        AppendOp(ctx, (void *)&(op), sizeof((op))); \
+#define APPEND_OP(op) do {                              \
+        AppendOp(ctx, (void *)&(op), sizeof((op)));     \
     } while (0)
 
-#define APPEND_SIMPLE(op) do { \
-        AnanasLIR_Op x = AnanasLIR_Op_##op; \
-        APPEND_OP(x); \
+#define APPEND_SIMPLE(op) do {                  \
+        AnanasLIR_Op x = AnanasLIR_Op_##op;     \
+        APPEND_OP(x);                           \
     } while (0)
 
 static void AddLambda(AnanasLIR_CompilerContext *ctx, AnanasLIR_CompiledLambda lam) {
@@ -34,17 +58,77 @@ static void AddLambda(AnanasLIR_CompilerContext *ctx, AnanasLIR_CompiledLambda l
     ctx->lambdas[ctx->lambdas_count++] = lam;
 }
 
+static B32 AnanasLIR_InternedStringEqual(AnanasLIR_InternedString lhs, AnanasLIR_InternedString rhs) {
+    return HeliosStringViewEqual(lhs.string, rhs.string);
+}
+
+static U64 AnanasLIR_InternedStringHash(AnanasLIR_InternedString s) {
+    return AnanasFnv1Hash(s.string);
+}
+
+ERMIS_IMPL_HASHSET(AnanasLIR_InternedString, AnanasLIR_StringPoolMap, AnanasLIR_InternedStringEqual, AnanasLIR_InternedStringHash)
+ERMIS_IMPL_ARRAY(AnanasString, AnanasLIR_StringPoolData)
+
+static U64 InternOrGetIdOfString(AnanasLIR_CompilerContext *ctx, AnanasString string) {
+    AnanasLIR_InternedString key = {.string = string};
+    AnanasLIR_InternedString *existing = AnanasLIR_StringPoolMapFindPtr(&ctx->string_pool.set, key);
+    if (existing != NULL) {
+        return existing->id;
+    }
+
+    AnanasLIR_StringPoolDataPush(&ctx->string_pool.data, string);
+    key.id = ctx->string_pool.data.count - 1;
+    AnanasLIR_StringPoolMapInsert(&ctx->string_pool.set, key);
+
+    return key.id;
+}
+
+B32 AnanasLIR_StringPoolGet(AnanasLIR_StringPool *pool, U64 id, AnanasString *out) {
+    if (id >= pool->data.count) {
+        return 0;
+    }
+
+    AnanasString string = AnanasLIR_StringPoolDataAt(&pool->data, id);
+
+    AnanasLIR_InternedString *interned = AnanasLIR_StringPoolMapFindPtr(&pool->set, (AnanasLIR_InternedString){.string = string});
+
+    HELIOS_VERIFY(interned != NULL);
+    HELIOS_VERIFY(interned->id == id);
+
+    *out = string;
+
+    return 1;
+}
+
 static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
     switch (value.type) {
     case AnanasValueType_Function:
     case AnanasValueType_Macro:
         HELIOS_TODO();
-    case AnanasValueType_Bool:
-    case AnanasValueType_String:
+    case AnanasValueType_Bool: {
+        AnanasLIR_OpConst cop = {0};
+        cop.op = AnanasLIR_Op_Const;
+        cop.kind = AnanasLIR_ConstKind_Bool;
+        cop.x = value.u.boolean;
+        APPEND_OP(cop);
+        return 1;
+    }
     case AnanasValueType_Int: {
         AnanasLIR_OpConst cop = {0};
         cop.op = AnanasLIR_Op_Const;
-        cop.value = value;
+        cop.kind = AnanasLIR_ConstKind_Int;
+        cop.x = value.u.integer;
+        APPEND_OP(cop);
+        return 1;
+    }
+    case AnanasValueType_String: {
+        AnanasString string = value.u.string;
+        U64 string_id = InternOrGetIdOfString(ctx, string);
+
+        AnanasLIR_OpConst cop = {0};
+        cop.op = AnanasLIR_Op_Const;
+        cop.kind = AnanasLIR_ConstKind_String;
+        cop.x = string_id;
         APPEND_OP(cop);
         return 1;
     }
@@ -56,19 +140,19 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
         return 1;
     }
     case AnanasValueType_List: {
-#define COM_BINOP(op) do { \
-    HELIOS_ASSERT(args != NULL); \
-    \
-    AnanasValue lhs = args->car; \
-    if (!CompileValue(ctx, lhs)) return 0; \
-    \
-    HELIOS_ASSERT(args->cdr != NULL); \
-    AnanasValue rhs = args->cdr->car; \
-    if (!CompileValue(ctx, rhs)) return 0; \
-    \
-    APPEND_SIMPLE(op); \
-    return 1; \
-    } while (0)
+#define COM_BINOP(op) do {                              \
+            HELIOS_ASSERT(args != NULL);                \
+                                                        \
+            AnanasValue lhs = args->car;                \
+            if (!CompileValue(ctx, lhs)) return 0;      \
+                                                        \
+            HELIOS_ASSERT(args->cdr != NULL);           \
+            AnanasValue rhs = args->cdr->car;           \
+            if (!CompileValue(ctx, rhs)) return 0;      \
+                                                        \
+            APPEND_SIMPLE(op);                          \
+            return 1;                                   \
+        } while (0)
 
         AnanasList *list = value.u.list;
         HELIOS_ASSERT(list != NULL);
@@ -269,7 +353,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
     }
     }
 
-    #undef COM_BINOP
+#undef COM_BINOP
 
     HELIOS_UNREACHABLE();
 }
@@ -284,6 +368,7 @@ B32 AnanasLIR_CompileProgram(AnanasLIR_CompilerContext *ctx, AnanasValueArray pr
     module->bytecode_count = ctx->bytecode.count;
     module->lambdas = ctx->lambdas;
     module->lambdas_count = ctx->lambdas_count;
+    module->string_pool = &ctx->string_pool;
 
     return 1;
 }

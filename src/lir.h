@@ -21,15 +21,22 @@
     X(Jmp) \
     X(LoadLambda)
 
-typedef enum {
-    #define X(op) AnanasLIR_Op_##op,
+typedef enum : U8 {
+#define X(op) AnanasLIR_Op_##op,
     ANANAS_LIR_ENUM_OPS
-    #undef X
+#undef X
 } AnanasLIR_Op;
+
+typedef enum : U8 {
+    AnanasLIR_ConstKind_Bool,
+    AnanasLIR_ConstKind_String,
+    AnanasLIR_ConstKind_Int,
+} AnanasLIR_ConstKind;
 
 typedef struct {
     AnanasLIR_Op op;
-    AnanasValue value;
+    AnanasLIR_ConstKind kind;
+    AnanasInt x;
 } AnanasLIR_OpConst;
 
 typedef struct {
@@ -80,8 +87,25 @@ typedef struct {
 } AnanasLIR_CompiledLambda;
 
 typedef struct {
+    AnanasString string;
+    U64 id;
+} AnanasLIR_InternedString;
+
+ERMIS_DECL_HASHSET(AnanasLIR_InternedString, AnanasLIR_StringPoolMap)
+ERMIS_DECL_ARRAY(AnanasString, AnanasLIR_StringPoolData)
+
+typedef struct {
+    AnanasLIR_StringPoolMap set;
+    AnanasLIR_StringPoolData data;
+} AnanasLIR_StringPool;
+
+B32 AnanasLIR_StringPoolGet(AnanasLIR_StringPool *pool, U64 id, AnanasString *out);
+
+typedef struct {
     HeliosAllocator arena;
     AnanasArena *temp;
+
+    AnanasLIR_StringPool string_pool;
 
     AnanasLIR_Bytecode bytecode;
 
@@ -90,27 +114,17 @@ typedef struct {
     UZ lambdas_capacity;
 } AnanasLIR_CompilerContext;
 
-static inline const char *AnanasLIR_OpName(AnanasLIR_Op op) {
-    switch (op) {
-        #define X(op) case AnanasLIR_Op_##op: return #op;
-        ANANAS_LIR_ENUM_OPS
-        #undef X
-    }
+const char *AnanasLIR_OpName(AnanasLIR_Op op);
 
-    HELIOS_UNREACHABLE();
-}
-
-static inline void AnanasLIR_CompilerContextInit(AnanasLIR_CompilerContext *ctx,
-                                                 HeliosAllocator arena,
-                                                 AnanasArena *temp) {
-    memset(ctx, 0, sizeof(*ctx));
-    ctx->arena = arena;
-    ctx->temp = temp;
-}
+void AnanasLIR_CompilerContextInit(AnanasLIR_CompilerContext *ctx,
+                                   HeliosAllocator arena,
+                                   AnanasArena *temp);
 
 typedef struct {
     U8 *bytecode;
     UZ bytecode_count;
+
+    AnanasLIR_StringPool *string_pool;
 
     AnanasLIR_CompiledLambda *lambdas;
     UZ lambdas_count;
