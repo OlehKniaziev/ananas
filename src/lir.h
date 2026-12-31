@@ -74,16 +74,15 @@ typedef struct {
     U32 args_count;
 } AnanasLIR_OpCall;
 
-typedef struct {
-    U8 *bytes;
-    UZ count;
-    UZ capacity;
-} AnanasLIR_Bytecode;
+ERMIS_DECL_ARRAY(U8, AnanasLIR_Bytecode)
+
+ERMIS_DECL_HASHMAP(UZ, AnanasToken, AnanasLIR_LocationMap)
 
 typedef struct {
     U8 *bytecode;
     UZ bytecode_count;
     AnanasParams params;
+    AnanasLIR_LocationMap location_map;
 } AnanasLIR_CompiledLambda;
 
 typedef struct {
@@ -101,13 +100,21 @@ typedef struct {
 
 B32 AnanasLIR_StringPoolGet(AnanasLIR_StringPool *pool, U64 id, AnanasString *out);
 
+typedef struct AnanasLIR_Block {
+    struct AnanasLIR_Block *parent;
+    AnanasLIR_Bytecode bytecode;
+    HeliosStringView name;
+    AnanasLIR_LocationMap location_map;
+} AnanasLIR_Block;
+
 typedef struct {
     HeliosAllocator arena;
     AnanasArena *temp;
 
     AnanasLIR_StringPool string_pool;
 
-    AnanasLIR_Bytecode bytecode;
+    AnanasLIR_Block *block;
+    AnanasLIR_Block *block_pool;
 
     AnanasLIR_CompiledLambda *lambdas;
     UZ lambdas_count;
@@ -125,6 +132,8 @@ typedef struct {
     UZ bytecode_count;
 
     AnanasLIR_StringPool *string_pool;
+
+    AnanasLIR_LocationMap location_map;
 
     AnanasLIR_CompiledLambda *lambdas;
     UZ lambdas_count;

@@ -15,34 +15,101 @@ static void StringPoolInit(HeliosAllocator alloc, AnanasLIR_StringPool *pool) {
     AnanasLIR_StringPoolDataInit(&pool->data, alloc, pool->set.capacity);
 }
 
+#define DEFAULT_BYTECODE_CAPACITY     512
+#define DEFAULT_LOCATION_MAP_CAPACITY (DEFAULT_BYTECODE_CAPACITY / 8)
+
+static AnanasLIR_Block *AllocBlock(AnanasLIR_CompilerContext *ctx,
+                                                  HeliosStringView name) {
+    AnanasLIR_Block *block = HeliosAlloc(ctx->arena, sizeof(*block));
+
+    AnanasLIR_BytecodeInit(&block->bytecode, ctx->arena, DEFAULT_BYTECODE_CAPACITY);
+    AnanasLIR_LocationMapInit(&block->location_map, ctx->arena, DEFAULT_LOCATION_MAP_CAPACITY);
+
+    block->name = name;
+
+    return block;
+}
+
+static void BeginBlock(AnanasLIR_CompilerContext *ctx,
+                       HeliosStringView name) {
+    if (ctx->block_pool != NULL) {
+        AnanasLIR_Block *block = ctx->block_pool;
+
+        block->bytecode.count = 0;
+        AnanasLIR_LocationMapClear(&block->location_map);
+
+        block->name = name;
+
+        ctx->block_pool = block->parent;
+        block->parent = ctx->block;
+        ctx->block = block;
+    } else {
+        AnanasLIR_Block *block = AllocBlock(ctx, name);
+
+        block->parent = ctx->block;
+        ctx->block = block;
+    }
+}
+
+static AnanasLIR_Block *CopyBlock(AnanasLIR_CompilerContext *ctx,
+                                  AnanasLIR_Block *block) {
+    AnanasLIR_Block *copy = HeliosAlloc(ctx->arena, sizeof(*copy));
+
+    memcpy(copy, block, sizeof(*copy));
+
+    copy->bytecode = AnanasLIR_BytecodeCopy(&block->bytecode);
+    copy->location_map = AnanasLIR_LocationMapCopy(&block->location_map);
+
+    return copy;
+}
+
+static AnanasLIR_Block *EndBlock(AnanasLIR_CompilerContext *ctx) {
+    AnanasLIR_Block *block = ctx->block;
+    HELIOS_ASSERT(block != NULL);
+
+    ctx->block = block->parent;
+    block->parent = ctx->block_pool;
+    ctx->block_pool = block;
+
+    return CopyBlock(ctx, block);
+}
+
 void AnanasLIR_CompilerContextInit(AnanasLIR_CompilerContext *ctx,
                                    HeliosAllocator arena,
                                    AnanasArena *temp) {
     memset(ctx, 0, sizeof(*ctx));
+
     ctx->arena = arena;
     ctx->temp = temp;
-    StringPoolInit(arena, &ctx->string_pool);
+
+    StringPoolInit(ctx->arena, &ctx->string_pool);
+
+    BeginBlock(ctx, HELIOS_SV_LIT("<module top-level>"));
 }
 
-static void AppendOp(AnanasLIR_CompilerContext *ctx, void *op, UZ op_size) {
-    UZ avail = ctx->bytecode.capacity - ctx->bytecode.count;
-    if (avail < op_size) {
-        UZ new_cap = HELIOS_MAX(ERMIS_ARRAY_GROW_FACTOR(ctx->bytecode.capacity), ctx->bytecode.capacity + op_size);
-        ctx->bytecode.bytes = HeliosRealloc(ctx->arena, ctx->bytecode.bytes, ctx->bytecode.count, new_cap);
-        ctx->bytecode.capacity = new_cap;
+static void AppendOp(AnanasLIR_CompilerContext *ctx, void *op, UZ op_size, AnanasToken token) {
+    HELIOS_ASSERT(ctx->block != NULL);
+
+    AnanasLIR_Bytecode *bytecode = &ctx->block->bytecode;
+
+    B32 inserted = AnanasLIR_LocationMapInsert(&ctx->block->location_map, bytecode->count, token);
+    HELIOS_ASSERT(inserted);
+
+    U8 *op_bytes = (U8 *)op;
+
+    for (UZ byte_idx = 0; byte_idx < op_size; ++byte_idx) {
+        U8 byte = op_bytes[byte_idx];
+        AnanasLIR_BytecodePush(bytecode, byte);
     }
-
-    memcpy(ctx->bytecode.bytes + ctx->bytecode.count, op, op_size);
-    ctx->bytecode.count += op_size;
 }
 
-#define APPEND_OP(op) do {                              \
-        AppendOp(ctx, (void *)&(op), sizeof((op)));     \
+#define APPEND_OP(op, where) do {                               \
+        AppendOp(ctx, (void *)&(op), sizeof((op)), (where));    \
     } while (0)
 
-#define APPEND_SIMPLE(op) do {                  \
+#define APPEND_SIMPLE(op, where) do {           \
         AnanasLIR_Op x = AnanasLIR_Op_##op;     \
-        APPEND_OP(x);                           \
+        APPEND_OP(x, (where));                  \
     } while (0)
 
 static void AddLambda(AnanasLIR_CompilerContext *ctx, AnanasLIR_CompiledLambda lam) {
@@ -68,6 +135,8 @@ static U64 AnanasLIR_InternedStringHash(AnanasLIR_InternedString s) {
 
 ERMIS_IMPL_HASHSET(AnanasLIR_InternedString, AnanasLIR_StringPoolMap, AnanasLIR_InternedStringEqual, AnanasLIR_InternedStringHash)
 ERMIS_IMPL_ARRAY(AnanasString, AnanasLIR_StringPoolData)
+ERMIS_IMPL_ARRAY(U8, AnanasLIR_Bytecode)
+ERMIS_IMPL_HASHMAP(UZ, AnanasToken, AnanasLIR_LocationMap, ErmisEqFuncUZ, ErmisHashFuncUZ)
 
 static U64 InternOrGetIdOfString(AnanasLIR_CompilerContext *ctx, AnanasString string) {
     AnanasLIR_InternedString key = {.string = string};
@@ -90,7 +159,9 @@ B32 AnanasLIR_StringPoolGet(AnanasLIR_StringPool *pool, U64 id, AnanasString *ou
 
     AnanasString string = AnanasLIR_StringPoolDataAt(&pool->data, id);
 
-    AnanasLIR_InternedString *interned = AnanasLIR_StringPoolMapFindPtr(&pool->set, (AnanasLIR_InternedString){.string = string});
+    AnanasLIR_InternedString *interned =
+        AnanasLIR_StringPoolMapFindPtr(&pool->set,
+                                       (AnanasLIR_InternedString){.string = string});
 
     HELIOS_VERIFY(interned != NULL);
     HELIOS_VERIFY(interned->id == id);
@@ -110,7 +181,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
         cop.op = AnanasLIR_Op_Const;
         cop.kind = AnanasLIR_ConstKind_Bool;
         cop.x = value.u.boolean;
-        APPEND_OP(cop);
+        APPEND_OP(cop, value.token);
         return 1;
     }
     case AnanasValueType_Int: {
@@ -118,7 +189,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
         cop.op = AnanasLIR_Op_Const;
         cop.kind = AnanasLIR_ConstKind_Int;
         cop.x = value.u.integer;
-        APPEND_OP(cop);
+        APPEND_OP(cop, value.token);
         return 1;
     }
     case AnanasValueType_String: {
@@ -129,14 +200,14 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
         cop.op = AnanasLIR_Op_Const;
         cop.kind = AnanasLIR_ConstKind_String;
         cop.x = string_id;
-        APPEND_OP(cop);
+        APPEND_OP(cop, value.token);
         return 1;
     }
     case AnanasValueType_Symbol: {
         AnanasLIR_OpLookup lop = {0};
         lop.op = AnanasLIR_Op_Lookup;
         lop.name = value.u.symbol;
-        APPEND_OP(lop);
+        APPEND_OP(lop, value.token);
         return 1;
     }
     case AnanasValueType_List: {
@@ -150,7 +221,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
             AnanasValue rhs = args->cdr->car;           \
             if (!CompileValue(ctx, rhs)) return 0;      \
                                                         \
-            APPEND_SIMPLE(op);                          \
+            APPEND_SIMPLE(op, value.token);             \
             return 1;                                   \
         } while (0)
 
@@ -180,7 +251,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
             AnanasLIR_OpDefine dop = {0};
             dop.op = AnanasLIR_Op_Define;
             dop.name = var_name;
-            APPEND_OP(dop);
+            APPEND_OP(dop, value.token);
             return 1;
         } else if (HeliosStringViewEqualCStr(sym_name, "set")) {
             HELIOS_ASSERT(args != NULL);
@@ -198,7 +269,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
             AnanasLIR_OpUpdate iop = {0};
             iop.op = AnanasLIR_Op_Update;
             iop.name = var_name;
-            APPEND_OP(iop);
+            APPEND_OP(iop, value.token);
 
             return 1;
         } else if (HeliosStringViewEqualCStr(sym_name, "do")) {
@@ -222,7 +293,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
             AnanasValue bindings_val = args->car;
             HELIOS_ASSERT(bindings_val.type == AnanasValueType_List);
 
-            APPEND_SIMPLE(PushScope);
+            APPEND_SIMPLE(PushScope, value.token);
 
             AnanasList *bindings = bindings_val.u.list;
             while (bindings != NULL) {
@@ -244,7 +315,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
                 AnanasLIR_OpDefine dop = {0};
                 dop.op = AnanasLIR_Op_Define;
                 dop.name = binding_name;
-                APPEND_OP(dop);
+                APPEND_OP(dop, pair_val.token);
 
                 bindings = bindings->cdr;
             }
@@ -256,44 +327,46 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
                 forms = forms->cdr;
             }
 
-            APPEND_SIMPLE(PopScope);
+            APPEND_SIMPLE(PopScope, value.token);
             return 1;
         } else if (HeliosStringViewEqualCStr(sym_name, "if")) {
             HELIOS_ASSERT(args != NULL);
             HELIOS_ASSERT(args->cdr != NULL);
             HELIOS_ASSERT(args->cdr->cdr != NULL);
 
+            AnanasLIR_Block *block = ctx->block;
+            HELIOS_ASSERT(block != NULL);
+
             AnanasValue cond = args->car;
             if (!CompileValue(ctx, cond)) return 0;
 
-            UZ cond_jump_consq_offset = ctx->bytecode.count;
+            UZ cond_jump_consq_offset = block->bytecode.count;
             AnanasLIR_OpCondJmp cond_jump_consq = {0};
             cond_jump_consq.op = AnanasLIR_Op_CondJmp;
-            APPEND_OP(cond_jump_consq);
+            APPEND_OP(cond_jump_consq, value.token);
 
             AnanasValue alt_val = args->cdr->cdr->car;
             if (!CompileValue(ctx, alt_val)) return 0;
 
-            UZ jump_end_offset = ctx->bytecode.count;
+            UZ jump_end_offset = block->bytecode.count;
             AnanasLIR_OpJmp jump_end = {0};
             jump_end.op = AnanasLIR_Op_Jmp;
-            APPEND_OP(jump_end);
+            APPEND_OP(jump_end, value.token);
 
-            AnanasLIR_OpCondJmp *cond_jump_consq_ptr = (AnanasLIR_OpCondJmp *)(ctx->bytecode.bytes + cond_jump_consq_offset);
-            cond_jump_consq_ptr->ip = ctx->bytecode.count;
+            AnanasLIR_OpCondJmp *cond_jump_consq_ptr = (AnanasLIR_OpCondJmp *)(block->bytecode.items + cond_jump_consq_offset);
+            cond_jump_consq_ptr->ip = block->bytecode.count;
 
             AnanasValue consq_val = args->cdr->car;
             if (!CompileValue(ctx, consq_val)) return 0;
 
-            AnanasLIR_OpJmp *jump_end_ptr = (AnanasLIR_OpJmp *)(ctx->bytecode.bytes + jump_end_offset);
-            jump_end_ptr->ip = ctx->bytecode.count;
+            AnanasLIR_OpJmp *jump_end_ptr = (AnanasLIR_OpJmp *)(block->bytecode.items + jump_end_offset);
+            jump_end_ptr->ip = block->bytecode.count;
 
             return 1;
         } else if (HeliosStringViewEqualCStr(sym_name, "lambda")) {
             HELIOS_ASSERT(args != NULL);
 
-            AnanasLIR_Bytecode cur_bytecode = ctx->bytecode;
-            memset(&ctx->bytecode, 0, sizeof(ctx->bytecode));
+            BeginBlock(ctx, HELIOS_SV_LIT("<lambda>"));
 
             AnanasValue params_val = args->car;
             HELIOS_ASSERT(params_val.type == AnanasValueType_List);
@@ -307,7 +380,7 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
                 AnanasLIR_OpDefine dop = {0};
                 dop.op = AnanasLIR_Op_Define;
                 dop.name = param_name;
-                APPEND_OP(dop);
+                APPEND_OP(dop, value.token);
             }
 
             AnanasList *body = args->cdr;
@@ -316,16 +389,18 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
                 body = body->cdr;
             }
 
-            APPEND_SIMPLE(Return);
+            APPEND_SIMPLE(Return, value.token);
 
-            lambda.bytecode = ctx->bytecode.bytes;
-            lambda.bytecode_count = ctx->bytecode.count;
-            ctx->bytecode = cur_bytecode;
+            AnanasLIR_Block *lambda_block = EndBlock(ctx);
+
+            lambda.bytecode = lambda_block->bytecode.items;
+            lambda.bytecode_count = lambda_block->bytecode.count;
+            lambda.location_map = lambda_block->location_map;
 
             AnanasLIR_OpLoadLambda lop = {0};
             lop.op = AnanasLIR_Op_LoadLambda;
             lop.index = ctx->lambdas_count;
-            APPEND_OP(lop);
+            APPEND_OP(lop, value.token);
 
             AddLambda(ctx, lambda);
 
@@ -342,12 +417,12 @@ static B32 CompileValue(AnanasLIR_CompilerContext *ctx, AnanasValue value) {
             AnanasLIR_OpLookup lop = {0};
             lop.op = AnanasLIR_Op_Lookup;
             lop.name = sym_name;
-            APPEND_OP(lop);
+            APPEND_OP(lop, value.token);
 
             AnanasLIR_OpCall cop = {0};
             cop.op = AnanasLIR_Op_Call;
             cop.args_count = nargs;
-            APPEND_OP(cop);
+            APPEND_OP(cop, value.token);
             return 1;
         }
     }
@@ -364,11 +439,15 @@ B32 AnanasLIR_CompileProgram(AnanasLIR_CompilerContext *ctx, AnanasValueArray pr
         if (!CompileValue(ctx, value)) return 0;
     }
 
-    mod->bytecode = ctx->bytecode.bytes;
-    mod->bytecode_count = ctx->bytecode.count;
+    AnanasLIR_Block *module_block = ctx->block;
+    HELIOS_ASSERT(module_block != NULL);
+
+    mod->bytecode = module_block->bytecode.items;
+    mod->bytecode_count = module_block->bytecode.count;
     mod->lambdas = ctx->lambdas;
     mod->lambdas_count = ctx->lambdas_count;
     mod->string_pool = &ctx->string_pool;
+    mod->location_map = module_block->location_map;
 
     return 1;
 }

@@ -36,7 +36,16 @@
                                                                         \
     HELIOS_INLINE void arrname##Free(arrname *arr) {                    \
         HeliosFree(arr->allocator, arr->items, sizeof(T) * arr->capacity); \
+    }                                                                   \
+                                                                        \
+    HELIOS_INLINE arrname arrname##Copy(arrname *arr) {                 \
+        arrname copy = {0};                                             \
+        arrname##Init(&copy, arr->allocator, arr->count);               \
+        memcpy(copy.items, arr->items, sizeof(*arr->items) * arr->count); \
+        copy.count = arr->count;                                        \
+        return copy;                                                    \
     }
+
 
 #define ERMIS_IMPL_ARRAY(T, arrname)                                    \
     void arrname##Init(arrname *arr, HeliosAllocator allocator, UZ cap) { \
@@ -77,6 +86,7 @@
     B32 hashmapname##Insert(hashmapname *map, K key, V value);          \
     V *hashmapname##FindPtr(hashmapname *map, K key);                   \
     void hashmapname##Clear(hashmapname *map);                          \
+    hashmapname hashmapname##Copy(hashmapname *map);                    \
                                                                         \
     HELIOS_INLINE B32 hashmapname##Find(hashmapname *map, K key, V *value) { \
         V *found_ptr = hashmapname##FindPtr(map, key);                  \
@@ -175,7 +185,18 @@
     void hashmapname##Clear(hashmapname *map) {                         \
         memset(map->meta, 0, sizeof(*map->meta) * map->capacity);       \
         map->count = 0;                                                 \
+    }                                                                   \
+                                                                        \
+    hashmapname hashmapname##Copy(hashmapname *map) {                   \
+        hashmapname copy = {0};                                         \
+        hashmapname##Init(&copy, map->allocator, map->capacity);        \
+        memcpy(copy.keys, map->keys, sizeof(*map->keys) * map->capacity); \
+        memcpy(copy.values, map->values, sizeof(*map->values) * map->capacity); \
+        memcpy(copy.meta, map->meta, sizeof(*map->meta) * map->capacity); \
+        copy.count = map->count;                                        \
+        return copy;                                                    \
     }
+
 
 #define ERMIS_HASHSET_DEFAULT_CAP (47)
 
@@ -281,4 +302,7 @@
 
 HELIOS_INLINE B32 ErmisEqFuncU32(U32 lhs, U32 rhs) { return lhs == rhs; }
 HELIOS_INLINE U64 ErmisHashFuncU32(U32 x) { return (U64)x; }
+
+HELIOS_INLINE B32 ErmisEqFuncUZ(UZ lhs, UZ rhs) { return lhs == rhs; }
+HELIOS_INLINE U64 ErmisHashFuncUZ(UZ x) { return (U64)x; }
 #endif // ASTRON_ERMIS_H

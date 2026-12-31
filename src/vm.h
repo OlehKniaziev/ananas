@@ -21,12 +21,15 @@ ERMIS_DECL_ARRAY(AnanasGC_Entity *, AnanasVM_EntityArray)
 
 typedef struct AnanasVM_RunState {
     struct AnanasVM_RunState *parent;
+
     UZ ip;
 
     U8 *bytecode;
     UZ bytecode_count;
 
-    AnanasLIR_CompiledModule mod;
+    AnanasLIR_LocationMap *location_map;
+
+    AnanasLIR_CompiledModule *mod;
 } AnanasVM_RunState;
 
 typedef struct {
@@ -47,6 +50,6 @@ typedef struct {
 
 void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator);
 
-B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule mod);
+B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule *mod);
 
 #endif // ANANAS_VM_H_

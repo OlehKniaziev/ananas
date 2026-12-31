@@ -8,12 +8,14 @@ static void RunStateInit(AnanasVM_RunState *rs,
                          AnanasVM_RunState *parent,
                          U8 *bytecode,
                          UZ bytecode_count,
-                         AnanasLIR_CompiledModule mod) {
+                         AnanasLIR_CompiledModule *mod,
+                         AnanasLIR_LocationMap *lm) {
     rs->parent = parent;
     rs->mod = mod;
     rs->bytecode = bytecode;
     rs->bytecode_count = bytecode_count;
     rs->ip = 0;
+    rs->location_map = lm;
 }
 
 #define IS_INT(x) ((x) & 1)
@@ -53,12 +55,12 @@ static void RunStateInit(AnanasVM_RunState *rs,
     TO_ENTITY(_x); \
 })
 
-typedef B32 (*NativeLambda)(AnanasVM *, UZ);
+typedef B32 (*NativeLambda)(AnanasVM *, AnanasVM_RunState *, UZ);
 
 typedef struct {
     B32 is_native;
     union {
-        AnanasLIR_CompiledLambda bytecode;
+        AnanasLIR_CompiledLambda *bytecode;
         NativeLambda native;
     } u;
 } LambdaEntity;
@@ -365,7 +367,14 @@ static void ReturnEnv(AnanasVM *vm, AnanasVM_Env *env) {
     vm->env_pool = env;
 }
 
-#define VM_DEFINE_BUILTIN(name) static B32 VM_##name(AnanasVM *vm, UZ nargs)
+static AnanasToken ExecutionToken(AnanasVM_RunState *rs) {
+    AnanasToken token = {0};
+    B32 found = AnanasLIR_LocationMapFind(rs->location_map, rs->ip, &token);
+    HELIOS_VERIFY(found);
+    return token;
+}
+
+#define VM_DEFINE_BUILTIN(name) static B32 VM_##name(AnanasVM *vm, AnanasVM_RunState *rs, UZ nargs)
 
 #define VM_BUILTIN_BEGIN()                                      \
     UZ _saved_scratch_offset = vm->scratch.offset;              \
@@ -379,8 +388,8 @@ static void ReturnEnv(AnanasVM *vm, AnanasVM_Env *env) {
     } while (0)
 
 #define VM_BUILTIN_BAIL_FMT(fmt, ...) do {                      \
-        AnanasToken _zero_token = {0};                          \
-        AnanasErrorContextMessage(&vm->error, _zero_token, fmt, __VA_ARGS__); \
+        AnanasToken _error_token = ExecutionToken(rs);                  \
+        AnanasErrorContextMessage(&vm->error, _error_token, fmt, __VA_ARGS__); \
         VM_BUILTIN_CLEANUP();                                   \
         return 0;                                               \
     } while (0)
@@ -405,7 +414,10 @@ static void ReturnEnv(AnanasVM *vm, AnanasVM_Env *env) {
                             _actual_name);                      \
     }
 
-#define VM_BUILTIN_CTX() ((AnanasBuiltinContext){.where = {0}, .alloc = _scratch, .error = &vm->error})
+#define VM_BUILTIN_CTX() ({                                             \
+            AnanasToken where = ExecutionToken(rs);                   \
+            (AnanasBuiltinContext){.where = where, .alloc = _scratch, .error = &vm->error}; \
+        })
 
 #define VM_CALL_BUILTIN(res, fn, ...) do {                      \
         AnanasBuiltinContext _ctx = VM_BUILTIN_CTX();           \
@@ -714,16 +726,17 @@ static AnanasVM_RunState *AllocRunState(AnanasVM *vm,
                                         AnanasVM_RunState *parent,
                                         U8 *bytecode,
                                         UZ bytecode_count,
-                                        AnanasLIR_CompiledModule mod) {
+                                        AnanasLIR_CompiledModule *mod,
+                                        AnanasLIR_LocationMap *lm) {
     if (vm->rs_pool == NULL) {
         AnanasVM_RunState *rs = HeliosAlloc(vm->allocator, sizeof(AnanasVM_RunState));
-        RunStateInit(rs, parent, bytecode, bytecode_count, mod);
+        RunStateInit(rs, parent, bytecode, bytecode_count, mod, lm);
         return rs;
     }
 
     AnanasVM_RunState *rs = vm->rs_pool;
     vm->rs_pool = rs->parent;
-    RunStateInit(rs, parent, bytecode, bytecode_count, mod);
+    RunStateInit(rs, parent, bytecode, bytecode_count, mod, lm);
     return rs;
 }
 
@@ -814,7 +827,7 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
             } break;
             case AnanasLIR_ConstKind_String: {
                 AnanasString string = {0};
-                B32 found = AnanasLIR_StringPoolGet(rs->mod.string_pool, cop->x, &string);
+                B32 found = AnanasLIR_StringPoolGet(rs->mod->string_pool, cop->x, &string);
                 HELIOS_ASSERT(found);
 
                 const_val = MakeStringEntity(vm, string);
@@ -887,11 +900,11 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
         case AnanasLIR_Op_LoadLambda: {
             AnanasLIR_OpLoadLambda *lop = (AnanasLIR_OpLoadLambda *)op;
 
-            HELIOS_VERIFY(lop->index < rs->mod.lambdas_count);
+            HELIOS_VERIFY(lop->index < rs->mod->lambdas_count);
 
             LambdaEntity lam = {0};
             lam.is_native = 0;
-            lam.u.bytecode = rs->mod.lambdas[lop->index];
+            lam.u.bytecode = &rs->mod->lambdas[lop->index];
 
             AnanasGC_Entity *e = AnanasGC_AllocEntity(vm->allocator,
                                                       sizeof(lam),
@@ -925,12 +938,12 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
             Release(vm, lam_value);
 
             if (!lam.is_native) {
-                AnanasLIR_CompiledLambda blam = lam.u.bytecode;
-                AnanasVM_RunState *new_rs = AllocRunState(vm, rs, blam.bytecode, blam.bytecode_count, rs->mod);
+                AnanasLIR_CompiledLambda *blam = lam.u.bytecode;
+                AnanasVM_RunState *new_rs = AllocRunState(vm, rs, blam->bytecode, blam->bytecode_count, rs->mod, &blam->location_map);
                 rs = new_rs;
             } else {
                 NativeLambda native = lam.u.native;
-                B32 ok = native(vm, cop->args_count);
+                B32 ok = native(vm, rs, cop->args_count);
                 if (!ok) return 0;
             }
 
@@ -942,9 +955,9 @@ static B32 Run(AnanasVM *vm, AnanasVM_RunState *rs) {
     return 1;
 }
 
-B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule mod) {
+B32 AnanasVM_ExecModule(AnanasVM *vm, AnanasLIR_CompiledModule *mod) {
     AnanasVM_RunState rs = {0};
-    RunStateInit(&rs, NULL, mod.bytecode, mod.bytecode_count, mod);
+    RunStateInit(&rs, NULL, mod->bytecode, mod->bytecode_count, mod, &mod->location_map);
     return Run(vm, &rs);
 }
 
@@ -957,18 +970,18 @@ static void EnvInitRoot(AnanasVM_Env *env, HeliosAllocator allocator) {
     HeliosStringView false_name = HELIOS_SV_LIT("false");
     EnvInsert(env, false_name, VM_FALSE);
 
-    #define X(name, func) do { \
-        LambdaEntity lam_e = {0}; \
-        lam_e.is_native = 1; \
-        lam_e.u.native = VM_##func; \
+#define X(name, func) do {                                              \
+        LambdaEntity lam_e = {0};                                       \
+        lam_e.is_native = 1;                                            \
+        lam_e.u.native = VM_##func;                                     \
         AnanasGC_Entity *e = AnanasGC_AllocEntity(allocator, sizeof(lam_e), LAMBDA_DESCRIPTOR); \
-        memcpy(e->data, &lam_e, sizeof(lam_e)); \
-        AnanasVM_Value lam_val = FROM_ENTITY(e); \
-        HeliosStringView builtin_name = HELIOS_SV_LIT(name); \
-        EnvInsert(env, builtin_name, lam_val); \
+        memcpy(e->data, &lam_e, sizeof(lam_e));                         \
+        AnanasVM_Value lam_val = FROM_ENTITY(e);                        \
+        HeliosStringView builtin_name = HELIOS_SV_LIT(name);            \
+        EnvInsert(env, builtin_name, lam_val);                          \
     } while (0);
     ANANAS_ENUM_BUILTIN_HANDLERS
-    #undef X
+#undef X
 }
 
 void AnanasVM_Init(AnanasVM *vm, HeliosAllocator allocator) {
