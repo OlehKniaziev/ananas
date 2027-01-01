@@ -11,5 +11,5 @@
 - [x] Efficient represantation of the `Const` LIR instruction
 - [ ] Don't use an arena for every allocation
 - [ ] Use setjmp/longjmp for error handling
-- [ ] Cleaner error messages (especially in the VM)
+- [x] Cleaner error messages (especially in the VM)
 - [ ] Module system (*required* to be implemented before the self-host)
